@@ -1,82 +1,99 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { describeReopen, isDisabled, limitedPick, moveProblem } from "../shared/format";
 import { FAMILY_LABEL, type AccountView, type StateView } from "../shared/model";
+import { providerVisible } from "../shared/display";
 import { setAgentAccount, setDefaultAccount, setNextAgentAccount, type ReopenSummary } from "../shared/rpc";
 import { stoppedWaiting, type ZeroSubStore } from "./store";
+import { translator } from "./localization";
 
-/** Command Center entries and the `/account` slash command. */
+/** Command Center entries and the `/relay-account` slash command. */
 export function contributeCommands(client: PluginClientContext, store: ZeroSubStore): () => void {
-  const removers: Array<() => void> = [];
+  let removers: Array<() => void> = [];
 
-  removers.push(
-    client.addCommandCenterItem({
-      id: "open-accounts",
-      title: "Manage subscription accounts (ZeroSub)",
-      icon: "Users",
-      keywords: ["zerosub", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
-      context: "global",
-      onSelect({ openSurface }) {
-        openSurface("accounts");
-      },
-    }),
-  );
+  function registerCommands() {
+    for (const remove of removers) remove();
+    removers = [];
+    const t = translator(store.current.state?.display?.language);
 
-  removers.push(
-    client.addSlashCommand({
-      name: "account",
-      description: "Switch the subscription account this agent uses",
-      argumentHint: "[name | default]",
-      context: "agent",
-      async onSubmit({ args, agent, openSurface }) {
-        const state = await currentState(store);
-        const family = state.providers[agent.provider];
-        if (!family) throw new Error(`${agent.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
-        const query = args.trim();
-        if (!query) {
+    removers.push(
+      client.addCommandCenterItem({
+        id: "open-accounts",
+        title: t("Manage subscription accounts (Account Relay)"),
+        icon: "Users",
+        keywords: ["relay", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
+        context: "global",
+        onSelect({ openSurface }) {
           openSurface("accounts");
-          return;
-        }
-        const accounts = state.accounts.filter((account) => account.family === family);
-        // Paseo shows what a command throws: a refusal, or that the agent couldn't be reloaded.
-        const move = async (accountId: string | null, to: string) => {
-          const problem = moveProblem(await stillMoving(store.rpc(setAgentAccount, { agentId: agent.id, accountId })), to);
-          if (problem) throw new Error(problem);
-        };
-        if (/^default$/i.test(query)) {
-          await move(null, accounts.find((account) => account.isDefault)?.label ?? "the default account");
-          return;
-        }
-        const match = findAccount(accounts, query);
-        if (!match) {
-          const names = accounts.map((account) => account.label).join(", ");
-          throw new Error(`No ${FAMILY_LABEL[family]} account matches "${query}". Accounts: ${names || "none"}.`);
-        }
-        if (match.status === "signed_out") {
-          throw new Error(
-            isDisabled(match)
-              ? `${match.label} is disabled and signed out. Enable it and sign it in from Accounts first.`
-              : `${match.label} is signed out. Sign it in from Accounts first.`,
-          );
-        }
-        if (isDisabled(match)) throw new Error(`${match.label} is disabled. Enable it in Accounts first.`);
-        if (match.status === "limited" && state.autoSwitch) throw new Error(limitedPick(match.label));
-        await move(match.id, match.label);
-      },
-    }),
-  );
+        },
+      }),
+    );
+
+    removers.push(
+      client.addSlashCommand({
+        name: "relay-account",
+        description: t("Switch the subscription account this agent uses"),
+        argumentHint: "[name | default]",
+        context: "agent",
+        async onSubmit({ args, agent, openSurface }) {
+          const state = await currentState(store);
+          const family = state.providers[agent.provider];
+          if (!family) throw new Error(`${agent.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
+          if (!providerVisible(state.display, family)) throw new Error(t("Show this provider in Account Relay preferences to use this command."));
+          const query = args.trim();
+          if (!query) {
+            openSurface("accounts");
+            return;
+          }
+          const accounts = state.accounts.filter((account) => account.family === family);
+          // Paseo shows what a command throws: a refusal, or that the agent couldn't be reloaded.
+          const move = async (accountId: string | null, to: string) => {
+            const problem = moveProblem(await stillMoving(store.rpc(setAgentAccount, { agentId: agent.id, accountId })), to);
+            if (problem) throw new Error(problem);
+          };
+          if (/^default$/i.test(query)) {
+            await move(null, accounts.find((account) => account.isDefault)?.label ?? "the default account");
+            return;
+          }
+          const match = findAccount(accounts, query);
+          if (!match) {
+            const names = accounts.map((account) => account.label).join(", ");
+            throw new Error(`No ${FAMILY_LABEL[family]} account matches "${query}". Accounts: ${names || "none"}.`);
+          }
+          if (match.status === "signed_out") {
+            throw new Error(
+              isDisabled(match)
+                ? `${match.label} is disabled and signed out. Enable it and sign it in from Accounts first.`
+                : `${match.label} is signed out. Sign it in from Accounts first.`,
+            );
+          }
+          if (isDisabled(match)) throw new Error(`${match.label} is disabled. Enable it in Accounts first.`);
+          if (match.status === "limited" && state.autoSwitch) throw new Error(limitedPick(match.label));
+          await move(match.id, match.label);
+        },
+      }),
+    );
+  }
 
   // One "Make … the default" entry per account, kept in step with the account list.
   let dynamic: Array<() => void> = [];
   let signature = "";
+  let language: "en" | "vi" | undefined;
   const syncDynamic = () => {
     const state = store.current.state;
-    const next = state ? JSON.stringify(state.accounts.map((a) => [a.id, a.label, a.isDefault, a.status, isDisabled(a), a.nextAgentUntil])) : "";
+    const nextLanguage = state?.display?.language ?? "en";
+    if (language !== nextLanguage) {
+      language = nextLanguage;
+      registerCommands();
+    }
+    const t = translator(language);
+    const accounts = state?.accounts.filter((account) => providerVisible(state.display, account.family)) ?? [];
+    const next = JSON.stringify([language, accounts.map((a) => [a.id, a.label, a.isDefault, a.status, isDisabled(a), a.nextAgentUntil])]);
     if (next === signature) return;
     signature = next;
     for (const remove of dynamic) remove();
     dynamic = [];
     if (!state) return;
-    state.accounts.forEach((account, index) => {
+    accounts.forEach((account, index) => {
       const pending = Boolean(account.nextAgentUntil);
       // A waiting pick can always be canceled, whatever has become of its account since.
       if (pending || (account.status !== "signed_out" && !isDisabled(account))) {
@@ -84,8 +101,8 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
           client.addCommandCenterItem({
             id: `next-agent-${index}`,
             title: pending
-              ? `Cancel: next new ${FAMILY_LABEL[account.family]} agent on ${account.label}`
-              : `Next new ${FAMILY_LABEL[account.family]} agent: use ${account.label}`,
+              ? t("Cancel: next new {provider} agent on {account}", { provider: FAMILY_LABEL[account.family], account: account.label })
+              : t("Next new {provider} agent: use {account}", { provider: FAMILY_LABEL[account.family], account: account.label }),
             icon: pending ? "CircleX" : "SquarePlus",
             keywords: ["account", "next", "new agent", "workspace", account.email ?? "", account.family],
             context: "global",
@@ -100,7 +117,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       dynamic.push(
         client.addCommandCenterItem({
           id: `default-${index}`,
-          title: `Make ${account.label} the default ${FAMILY_LABEL[account.family]} account`,
+          title: t("Make {account} the default {provider} account", { account: account.label, provider: FAMILY_LABEL[account.family] }),
           icon: "Star",
           keywords: ["account", "default", "switch", account.email ?? "", account.family],
           context: "global",

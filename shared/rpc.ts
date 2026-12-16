@@ -1,10 +1,11 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema } from "./codex-fast-date";
+import { ConnectionProfilesSchema, ConnectionSelectionSchema, MAX_CONNECTION_JSON_LENGTH } from "./connection-profiles";
 import { ApiKeyKindSchema, ApiPriceSchema, BedrockSourceSchema, FamilySchema, LoginMethodSchema, LoginViewSchema, StateViewSchema, TrafficSwitchesSchema } from "./model";
 
 export const getState = defineRpc({
-  name: "zerosub.state",
+  name: "paseo-account-relay.state",
   input: z.object({
     refreshUsage: z.boolean().optional(),
     /** With `refreshUsage`, only this account's usage is read. */
@@ -14,7 +15,7 @@ export const getState = defineRpc({
 });
 
 export const startLogin = defineRpc({
-  name: "zerosub.login.start",
+  name: "paseo-account-relay.login.start",
   input: z.object({
     family: FamilySchema,
     /** Sign an existing account back in instead of adding a new one. */
@@ -29,33 +30,57 @@ export const startLogin = defineRpc({
 });
 
 export const submitLoginCode = defineRpc({
-  name: "zerosub.login.code",
+  name: "paseo-account-relay.login.code",
   input: z.object({ loginId: z.string(), code: z.string().trim().min(1) }),
   output: LoginViewSchema,
 });
 
 export const cancelLogin = defineRpc({
-  name: "zerosub.login.cancel",
+  name: "paseo-account-relay.login.cancel",
   input: z.object({ loginId: z.string() }),
   output: LoginViewSchema.nullable(),
 });
 
 export const setQuotaCeiling = defineRpc({
-  name: "zerosub.accounts.quota-ceiling",
+  name: "paseo-account-relay.accounts.quota-ceiling",
   input: z.object({ accountId: z.string(), windowId: z.string().min(1).max(128), percent: z.number().int().min(1).max(100) }),
   output: z.object({ ok: z.literal(true) }),
 });
 
 export const setCodexFastUntil = defineRpc({
-  name: "zerosub.accounts.codex-fast-until",
+  name: "paseo-account-relay.accounts.codex-fast-until",
   input: z.object({ accountId: z.string(), until: CodexFastUntilSchema }),
   output: z.object({ ok: z.literal(true) }),
 });
 
 export const renameAccount = defineRpc({
-  name: "zerosub.accounts.rename",
+  name: "paseo-account-relay.accounts.rename",
   input: z.object({ accountId: z.string(), label: z.string().trim().min(1).max(40) }),
   output: z.object({ ok: z.literal(true) }),
+});
+
+export const exportConnections = defineRpc({
+  name: "paseo-account-relay.accounts.export-connections",
+  input: z.object({}),
+  output: ConnectionProfilesSchema,
+});
+
+export const importConnections = defineRpc({
+  name: "paseo-account-relay.accounts.import-connections",
+  input: z.object({ json: z.string().max(MAX_CONNECTION_JSON_LENGTH) }),
+  output: z.object({ added: z.number().int(), skipped: z.number().int() }),
+});
+
+export const listLegacyConnections = defineRpc({
+  name: "paseo-account-relay.accounts.list-legacy-connections",
+  input: z.object({}),
+  output: ConnectionProfilesSchema,
+});
+
+export const importLegacyConnections = defineRpc({
+  name: "paseo-account-relay.accounts.import-legacy-connections",
+  input: z.object({ accountIds: ConnectionSelectionSchema.optional() }),
+  output: importConnections.output.extend({ reused: z.number().int() }),
 });
 
 const ApiFieldsSchema = TrafficSwitchesSchema.extend({
@@ -72,7 +97,7 @@ const ApiFieldsSchema = TrafficSwitchesSchema.extend({
  * (an Anthropic API key Pi agents on it use), with an optional base URL and proxy.
  */
 export const addApiAccount = defineRpc({
-  name: "zerosub.accounts.api.add",
+  name: "paseo-account-relay.accounts.api.add",
   input: ApiFieldsSchema.extend({
     /** Left out, it's a Claude one when `keyKind` is given and a Pi one otherwise. */
     family: z.enum(["claude", "pi"]).optional(),
@@ -87,7 +112,7 @@ export const addApiAccount = defineRpc({
 
 /** Changes an API account's key (empty or omitted keeps it), base URL or traffic switches; Pi's own login's too. */
 export const updateApiAccount = defineRpc({
-  name: "zerosub.accounts.api.update",
+  name: "paseo-account-relay.accounts.api.update",
   input: ApiFieldsSchema.extend({ accountId: z.string() }),
   output: z.object({ ok: z.literal(true) }),
 });
@@ -97,7 +122,7 @@ export const updateApiAccount = defineRpc({
  * against the endpoint first; a refused one isn't saved, and `warning` says when it couldn't be checked.
  */
 export const addAzureAccount = defineRpc({
-  name: "zerosub.accounts.azure.add",
+  name: "paseo-account-relay.accounts.azure.add",
   input: z.object({
     label: z.string().trim().min(1).max(40),
     /** `https://<resource>.openai.azure.com/openai/v1`; a bare resource URL gets `/openai/v1`. */
@@ -109,7 +134,7 @@ export const addAzureAccount = defineRpc({
 
 /** Changes an Azure OpenAI account's endpoint, key (empty or omitted keeps it) or price table (USD per million tokens, by model). */
 export const updateAzureAccount = defineRpc({
-  name: "zerosub.accounts.azure.update",
+  name: "paseo-account-relay.accounts.azure.update",
   input: z.object({
     accountId: z.string(),
     endpoint: z.string().trim().max(2048).optional(),
@@ -145,7 +170,7 @@ const BedrockFields = {
  * first, when it has one; refused ones aren't saved, and `warning` says when they couldn't be checked.
  */
 export const addBedrockAccount = defineRpc({
-  name: "zerosub.accounts.bedrock.add",
+  name: "paseo-account-relay.accounts.bedrock.add",
   input: z.object({
     label: z.string().trim().min(1).max(40),
     ...BedrockFields,
@@ -157,7 +182,7 @@ export const addBedrockAccount = defineRpc({
 
 /** Changes an AWS Bedrock account's region, credentials (an empty secret keeps it), models or price table. */
 export const updateBedrockAccount = defineRpc({
-  name: "zerosub.accounts.bedrock.update",
+  name: "paseo-account-relay.accounts.bedrock.update",
   input: z.object({
     accountId: z.string(),
     ...BedrockFields,
@@ -174,21 +199,21 @@ export const updateBedrockAccount = defineRpc({
  * couple of seconds, with null when the host names none.
  */
 export const detectBedrockRegion = defineRpc({
-  name: "zerosub.accounts.bedrock.region",
+  name: "paseo-account-relay.accounts.bedrock.region",
   input: z.object({}),
   output: z.object({ region: z.string().nullable(), source: z.enum(["environment", "config", "instance"]).nullable() }),
 });
 
 /** Sets a Claude or Pi account's proxy (their CLI logins' included); an empty value clears it. */
 export const setAccountProxy = defineRpc({
-  name: "zerosub.accounts.proxy",
+  name: "paseo-account-relay.accounts.proxy",
   input: z.object({ accountId: z.string(), proxy: z.string().trim().max(2048) }),
   output: z.object({ ok: z.literal(true), proxy: z.string().nullable() }),
 });
 
 /** Shares an added Claude account's sessions folder with the CLI's own, or gives it its own again. */
 export const setAccountSessionsShared = defineRpc({
-  name: "zerosub.accounts.sessions",
+  name: "paseo-account-relay.accounts.sessions",
   input: z.object({ accountId: z.string(), shared: z.boolean() }),
   output: z.object({ ok: z.literal(true), shared: z.boolean() }),
 });
@@ -198,14 +223,14 @@ export const setAccountSessionsShared = defineRpc({
  * the accounts kept before move there. `moving`: how many are due to move.
  */
 export const setClaudeHomesDir = defineRpc({
-  name: "zerosub.accounts.homes",
+  name: "paseo-account-relay.accounts.homes",
   input: z.object({ dir: z.string().trim().max(1024) }),
   output: z.object({ ok: z.literal(true), dir: z.string(), moving: z.number() }),
 });
 
 /** Adds a folder Claude Code is signed in with already as a Claude account, where it is. */
 export const importAccount = defineRpc({
-  name: "zerosub.accounts.import",
+  name: "paseo-account-relay.accounts.import",
   input: z.object({ path: z.string().trim().min(1).max(1024) }),
   output: z.object({ accountId: z.string() }),
 });
@@ -215,14 +240,14 @@ export const importAccount = defineRpc({
  * accounts kept before move there. `moving`: how many are due to move.
  */
 export const setPiHomesDir = defineRpc({
-  name: "zerosub.accounts.pi.homes",
+  name: "paseo-account-relay.accounts.pi.homes",
   input: z.object({ dir: z.string().trim().max(1024) }),
   output: z.object({ ok: z.literal(true), dir: z.string(), moving: z.number() }),
 });
 
 /** Adds back a Pi account from the folder ZeroSub kept when it was removed. */
 export const importPiAccount = defineRpc({
-  name: "zerosub.accounts.pi.import",
+  name: "paseo-account-relay.accounts.pi.import",
   input: z.object({ path: z.string().trim().min(1).max(1024) }),
   output: z.object({ accountId: z.string() }),
 });
@@ -241,14 +266,14 @@ export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
 
 /** `movedAgents`: how many agents ran on the account. `moves`: how moving them went (older servers don't say). */
 export const removeAccount = defineRpc({
-  name: "zerosub.accounts.remove",
+  name: "paseo-account-relay.accounts.remove",
   /** `signOut`: also sign out an account whose folder stays (one kept outside ZeroSub's own); an older server ignores it. */
   input: z.object({ accountId: z.string(), signOut: z.boolean().optional() }),
   output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema.optional() }),
 });
 
 export const clearAccountLimit = defineRpc({
-  name: "zerosub.accounts.available",
+  name: "paseo-account-relay.accounts.available",
   input: z.object({ accountId: z.string() }),
   output: z.object({ ok: z.literal(true) }),
 });
@@ -283,7 +308,7 @@ export const RedeemResultSchema = z.object({
 export type RedeemResult = z.infer<typeof RedeemResultSchema>;
 
 export const redeemReset = defineRpc({
-  name: "zerosub.accounts.redeem",
+  name: "paseo-account-relay.accounts.redeem",
   input: z.object({
     accountId: z.string(),
     /** An agent stopped by this account's limit; it carries on after a successful reset. */
@@ -293,20 +318,20 @@ export const redeemReset = defineRpc({
 });
 
 export const setNextAgentAccount = defineRpc({
-  name: "zerosub.accounts.next_agent",
+  name: "paseo-account-relay.accounts.next_agent",
   input: z.object({ accountId: z.string(), enabled: z.boolean() }),
   output: z.object({ until: z.string().nullable() }),
 });
 
 export const setDefaultAccount = defineRpc({
-  name: "zerosub.accounts.default",
+  name: "paseo-account-relay.accounts.default",
   input: z.object({ accountId: z.string() }),
   output: ReopenSummarySchema,
 });
 
 /** Sets an account aside for a while (nothing is routed to it) or brings it back. */
 export const setAccountEnabled = defineRpc({
-  name: "zerosub.accounts.enabled",
+  name: "paseo-account-relay.accounts.enabled",
   input: z.object({ accountId: z.string(), enabled: z.boolean() }),
   output: ReopenSummarySchema.extend({
     /** ChatGPT conversations that stay on the disabled account because they can't change accounts. */
@@ -316,7 +341,7 @@ export const setAccountEnabled = defineRpc({
 
 /** Carries an agent's work on in a new agent on the other provider (Claude ↔ ChatGPT), or on this host's OpenCode. */
 export const forkAgent = defineRpc({
-  name: "zerosub.agents.fork",
+  name: "paseo-account-relay.agents.fork",
   input: z.object({ agentId: z.string(), destination: z.enum(["other", "opencode"]).default("other") }),
   output: z.object({
     agentId: z.string(),
@@ -340,7 +365,7 @@ export const BackgroundJobSchema = z.object({
 export type BackgroundJob = z.infer<typeof BackgroundJobSchema>;
 
 /**
- * Why `zerosub.agents.move_before_limit` didn't move the agent, for a caller to act on (`detail` is
+ * Why `paseo-account-relay.agents.move_before_limit` didn't move the agent, for a caller to act on (`detail` is
  * display text). Callers treat an unknown value as `refused` with nothing to retry.
  */
 export const MoveBeforeLimitReasonSchema = z.enum([
@@ -356,7 +381,7 @@ export const MoveBeforeLimitReasonSchema = z.enum([
   "unsupported_provider",
   /** The account is missing, of another provider, an API key or paid stand-in, or can't take the agent now. */
   "ineligible_target",
-  /** The agent is pinned to an account by the user or `zerosub.agents.account`. */
+  /** The agent is pinned to an account by the user or `paseo-account-relay.agents.account`. */
   "user_pinned",
   /** It changed accounts too often in the last 10 minutes. Ask again later. */
   "switch_guard",
@@ -373,7 +398,7 @@ export const MoveBeforeLimitResultSchema = z.object({
   /**
    * `moved`: it runs on the account now. `already`: it ran there already. `waiting`: nothing changed;
    * a turn or background work is running (`waitingFor`), so ask again later. `pending`: the reload
-   * outlasted the answer and goes on; `zerosub.state` and the timeline say where it lands.
+   * outlasted the answer and goes on; `paseo-account-relay.state` and the timeline say where it lands.
    * `refused`: not moved (`reason`). Releases before `reason` was added answered `waiting` for a
    * move they left queued instead.
    */
@@ -406,7 +431,7 @@ export type MoveBeforeLimitResult = z.infer<typeof MoveBeforeLimitResultSchema>;
  * applies. See README, Plugin contracts.
  */
 export const moveBeforeLimit = defineRpc({
-  name: "zerosub.agents.move_before_limit",
+  name: "paseo-account-relay.agents.move_before_limit",
   input: z.object({
     agentId: z.string(),
     accountId: z.string(),
@@ -421,7 +446,7 @@ export const moveBeforeLimit = defineRpc({
 });
 
 export const setAgentAccount = defineRpc({
-  name: "zerosub.agents.account",
+  name: "paseo-account-relay.agents.account",
   input: z.object({
     agentId: z.string(),
     /** `null` makes the agent follow the default account again. */

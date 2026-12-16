@@ -20,7 +20,8 @@ vi.mock("@getpaseo/plugin/client", () => ({
 
 // The component is called as a function, so drive its hooks by hand: one state holder, effects run now.
 let state: unknown;
-vi.mock("react", () => ({
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
   useState: (initial: unknown) => [state ?? initial, (next: unknown) => { state = next; }],
   useEffect: (effect: () => unknown) => { effect(); },
 }));

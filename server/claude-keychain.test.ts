@@ -32,7 +32,7 @@ afterEach(() => {
   commands.length = 0;
 });
 
-const FROM = "/Users/ada/.paseo/zerosub/homes/claude-aaaaaaaaaaaa";
+const FROM = "/Users/ada/.paseo/paseo-account-relay/homes/claude-aaaaaaaaaaaa";
 const TO = "/Users/ada/.claude-config/claude-work";
 const SIGN_IN = '{"claudeAiOauth":{"accessToken":"sk-ant-oat-…","refreshToken":"…","expiresAt":1}}';
 

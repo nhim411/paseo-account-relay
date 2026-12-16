@@ -31,8 +31,8 @@ let previousLaunchers: string | undefined;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-failover-"));
   previousHome = process.env.PASEO_HOME;
-  previousLaunchers = process.env.ZEROSUB_LAUNCHER_DIR;
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "launchers");
+  previousLaunchers = process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "launchers");
   process.env.PASEO_HOME = root; // saved usage lands here, never in the real ~/.paseo
 });
 
@@ -42,8 +42,8 @@ afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.stop()));
   if (previousHome === undefined) delete process.env.PASEO_HOME;
   else process.env.PASEO_HOME = previousHome;
-  if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
-  else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
+  if (previousLaunchers === undefined) delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  else process.env.ACCOUNT_RELAY_LAUNCHER_DIR = previousLaunchers;
   // Retried: a write the test set off in the background can still be landing in it.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -1290,7 +1290,7 @@ describe("forking to the other provider", () => {
           timeline: {
             append: async (item: { type: "plugin"; id: string; kind: string; version: number; data: (typeof notes)[number] }) => {
               notes.push(item.data);
-              addTurn(id, { ...item, pluginId: "zerosub" } as AgentTimelineItem);
+              addTurn(id, { ...item, pluginId: "paseo-account-relay" } as AgentTimelineItem);
             },
             refetch: async (options: { direction?: string; cursor?: { epoch: string; seq: number } | null; limit?: number } = {}) => {
               timelineReads.push({ id, direction: options.direction });
@@ -5920,11 +5920,11 @@ describe("AWS Bedrock as the last resort", () => {
 
     it("notes a new agent's mode in its create request only for Claude, with paid fallback on and a Bedrock account", async () => {
       const { service, paseo } = await setUp(onlyMain, window);
-      const request = (provider: string) => ({ config: { provider, cwd: root, modeId: "acceptEdits" }, metadata: { "zerosub.account": "x" } });
+      const request = (provider: string) => ({ config: { provider, cwd: root, modeId: "acceptEdits" }, metadata: { "paseo-account-relay.account": "x" } });
       expect(await service.onAgentCreate(request("claude") as never, { paseo } as never)).toBeUndefined();
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       expect(await service.onAgentCreate(request("codex") as never, { paseo } as never)).toBeUndefined();
-      expect(((await service.onAgentCreate(request("claude") as never, { paseo } as never)) as { metadata?: unknown } | undefined)?.metadata).toEqual({ "zerosub.account": "x", "zerosub.created-mode": "acceptEdits" });
+      expect(((await service.onAgentCreate(request("claude") as never, { paseo } as never)) as { metadata?: unknown } | undefined)?.metadata).toEqual({ "paseo-account-relay.account": "x", "zerosub.created-mode": "acceptEdits" });
       const noBedrock = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main")] as never }, window);
       noBedrock.service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       expect(await noBedrock.service.onAgentCreate(request("claude") as never, { paseo } as never)).toBeUndefined();
@@ -6295,7 +6295,7 @@ describe("the state contract", () => {
   const oneAccount = () => ({ accounts: [account(MAIN, "marketing", "main")] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} });
 
   it("serves the read-only state RPC at version 1", async () => {
-    expect(getState.name).toBe("zerosub.state");
+    expect(getState.name).toBe("paseo-account-relay.state");
     expect(getState.output).toBe(StateViewSchema);
     const { service, paseo } = await setUp(oneAccount(), () => null as never);
     const view = await service.view(paseo as never);

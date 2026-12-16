@@ -193,8 +193,8 @@ export function ApiAccountForm({
       </View>
       <Text style={text.small}>
         {paidFallback && onAnthropicApi(baseUrl)
-          ? "Billed per use. With paid API accounts turned on, ZeroSub moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
-          : `Billed per use, so ZeroSub never moves agents onto it by itself${
+          ? "Billed per use. With paid API accounts turned on, Account Relay moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
+          : `Billed per use, so Account Relay never moves agents onto it by itself${
               paidFallback ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)" : ""
             }: it's used only as the default or when you pick it for an agent.`}{" "}
         The key stays on this host.

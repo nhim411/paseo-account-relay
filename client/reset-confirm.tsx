@@ -1,3 +1,4 @@
+import { LanguageProvider, translator, useTranslator } from "./localization";
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/react-native";
 import { useCallback, useState, type ComponentType } from "react";
@@ -52,6 +53,7 @@ export function ResetConfirm({
   onFinished(result: RedeemResult): void;
   onCancel(): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const { state } = useStore(store);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ export function ResetConfirm({
     return (
       <View style={{ gap: 12 }}>
         <Text style={text.body}>{account.label} has no banked resets right now.</Text>
-        <Button theme={theme} label="Close" tooltip="Close this window" tooltipAlign="end" onPress={onCancel} />
+        <Button theme={theme} label={t("Close")} tooltip={t("Close this window")} tooltipAlign="end" onPress={onCancel} />
       </View>
     );
   }
@@ -98,13 +100,13 @@ export function ResetConfirm({
       {resets.blockedReason ? <Text style={text.warning}>{resets.blockedReason}</Text> : null}
       {error ? <Text style={text.danger}>{error}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="No, keep it" tooltip="Keep the reset for later" tooltipAlign="end" onPress={onCancel} disabled={busy} />
+        <Button theme={theme} label={t("No, keep it")} tooltip={t("Keep the reset for later")} tooltipAlign="end" onPress={onCancel} disabled={busy} />
         <Button
           theme={theme}
           tone="primary"
           icon="TimerReset"
-          label="Yes, use my reset"
-          tooltip="Spend one banked reset now; it can't be undone"
+          label={t("Yes, use my reset")}
+          tooltip={t("Spend one banked reset now; it can't be undone")}
           tooltipAlign="end"
           busy={busy}
           disabled={!resets.usableNow}
@@ -129,28 +131,32 @@ export function resetPopover(
     const toast = useToast();
     const text = useText(theme);
     const { state } = useStore(store);
+    const language = state?.display?.language;
+    const t = translator(language);
     const account = state?.accounts.find((entry) => entry.id === accountId) ?? null;
     return (
       <View style={{ gap: 12, maxWidth: 360 }}>
-        <Text style={text.heading}>Use a banked reset?</Text>
+        <Text style={text.heading}>{t("Use a banked reset?")}</Text>
         {account ? (
-          <ResetConfirm
-            theme={theme}
-            store={store}
-            account={account}
-            agentId={agentId}
-            onCancel={close}
-            onFinished={(result) => {
-              close();
-              const { message, variant } = redeemToast(account.label, result);
-              if (variant === "error") toast.error(message);
-              else toast.show(message, { variant, durationMs: 5_000 });
-            }}
-          />
+          <LanguageProvider language={language}>
+            <ResetConfirm
+              theme={theme}
+              store={store}
+              account={account}
+              agentId={agentId}
+              onCancel={close}
+              onFinished={(result) => {
+                close();
+                const { message, variant } = redeemToast(account.label, result);
+                if (variant === "error") toast.error(message);
+                else toast.show(message, { variant, durationMs: 5_000 });
+              }}
+            />
+          </LanguageProvider>
         ) : (
           <>
-            <Text style={text.body}>That account is no longer in ZeroSub.</Text>
-            <Button theme={theme} label="Close" tooltip="Close this window" tooltipAlign="end" onPress={close} />
+            <Text style={text.body}>{t("That account is no longer in Account Relay.")}</Text>
+            <Button theme={theme} label={t("Close")} tooltip={t("Close this window")} tooltipAlign="end" onPress={close} />
           </>
         )}
       </View>

@@ -8,6 +8,7 @@ import type {
   PluginSessionOpenRequest,
 } from "@getpaseo/plugin/server";
 import { codexFastExpiresAt } from "../shared/codex-fast-date";
+import { DEFAULT_DISPLAY } from "../shared/display";
 import {
   ACCOUNT_METADATA_KEY,
   AGENT_METADATA_KEY,
@@ -42,6 +43,7 @@ import {
 } from "../shared/model";
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
 import { DEFAULT_CONTINUE_PROMPT, type Preferences } from "../shared/preferences";
+import { ConnectionProfilesSchema, parseConnectionProfiles, selectConnectionProfiles, type ConnectionProfiles } from "../shared/connection-profiles";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult, RedeemResult, ReopenSummary } from "../shared/rpc";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
@@ -86,18 +88,18 @@ import {
   type BedrockHost,
   type RegionSource,
 } from "./bedrock";
-import { claudeCliCredentialConflict } from "./claude";
+import { claudeCliCredentialConflict, hasLocalClaudeSignIn } from "./claude";
 import { codexHandoffMode, encryptedResumeFailure, sameWorkspace, turnFailedText } from "./codex-same-conversation";
 import { CodexContinuations, MESSAGE_PREFIX, UnresolvableEpochError, fitInstructions, matchesTransfer, readUpdates, ready, sentDigestOf, snapshot, transferMarker, waitForCreated, waitForSource, type Agent } from "./continuations";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, canUseCodexFast, codexFastChoice, standardSpeed, syncCodexSpeed, type CodexSpeedCatalog, type CodexSpeedHandle, type CodexSpeedState } from "./codex-fast";
 import { CONTINUED_FROM_LABEL, PARENT_LABEL, buildTranscript, continueInNewAgent, continuationPrompt, promptInstruction, updatePrompt, type Continuation } from "./handoff";
 import { launcherDir, launcherNames, piLauncherDir, writeLaunchers, type LauncherAccount, type LauncherKind } from "./launchers";
 import { PI_ACCOUNT_FILE, codexSessionsShared, prepareClaudeHome, crossesInheritedProxy, isAccountHome, moveHome, normalizeBaseUrl, plainHttp, readPiAccount, readPiAccountForAgents, removeHome, sentInTheClear, setShareMcpSignIns } from "./homes";
-import { Mutex } from "./json-file";
-import { detectAzureLimit, detectAzureSignOut, detectBedrockAutoModeRefusal, detectBedrockLimit, detectBedrockModelUnavailable, detectBedrockRefusal, turnRows } from "./limits";
+import { Mutex, readJson } from "./json-file";
+import { CODEX_RECONNECT, codexRefreshRejected, detectAzureLimit, detectAzureSignOut, detectBedrockAutoModeRefusal, detectBedrockLimit, detectBedrockModelUnavailable, detectBedrockRefusal, turnRows } from "./limits";
 import { canSignInWithBrowser } from "./machine";
 import { equivalentMode, withinMode } from "./modes";
-import { homesDir, inHomesDir, isOwnHome, reachesCliHome, shownPath } from "./paths";
+import { homesDir, inHomesDir, isOwnHome, paseoHome, reachesCliHome, shownPath } from "./paths";
 import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome, homesDirFor, PLACED, placeFor, type PlacedFamily } from "./placement";
 import { maskProxy, normalizeProxy } from "./proxy";
 import { Reopener, hostCanReload } from "./reopen";
@@ -108,6 +110,7 @@ import {
   ALL_SOURCES,
   MAIN_ACCOUNT_ID,
   StateStore,
+  StoredStateSchema,
   accountsOf,
   defaultAccount,
   findAccount,
@@ -209,6 +212,7 @@ const HOME_STAYS_MS = 30 * 60_000;
 const USAGE_HISTORY_SIZE = 12;
 
 const DEFAULT_PREFERENCES: Preferences = {
+  display: DEFAULT_DISPLAY,
   autoSwitch: true,
   autoContinue: true,
   continuePrompt: DEFAULT_CONTINUE_PROMPT,
@@ -429,7 +433,7 @@ function hasBackgroundWork(agent: AgentInfo): boolean {
 /** Reasons a caller can retry as they are: the agent or ZeroSub is busy, not the request wrong. */
 const RETRYABLE_MOVE_REASONS: ReadonlySet<MoveBeforeLimitReason | null> = new Set(["busy_turn", "background_work", "switch_guard", "in_progress", "reload_failed"]);
 
-/** `zerosub.agents.move_before_limit`'s reply (see the RPC). */
+/** `paseo-account-relay.agents.move_before_limit`'s reply (see the RPC). */
 type MoveBeforeLimitReply = MoveBeforeLimitResult;
 
 /** One item of Paseo's background-work list, as a plugin's agent handle returns it. */
@@ -817,7 +821,7 @@ export class Service {
     // Keep added Claude and Pi homes in step with main (shared entries, generated settings; a Pi home's
     // sign-ins too) even when they're only used from a terminal, which ZeroSub never sees start.
     for (const account of (await this.store.read()).accounts) {
-      if ((account.family === "claude" || account.family === "pi") && account.kind === "managed" && account.home && !this.moving.has(account.id)) {
+      if ((account.family === "claude" || account.family === "pi") && account.kind === "managed" && account.home && !account.requiresSignIn && !this.moving.has(account.id)) {
         await this.adapters[account.family]
           .prepareHome(account.home, this.stillHas(account))
           .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
@@ -834,10 +838,12 @@ export class Service {
   }
 
   private async refreshIdentity(accountId: string, livePlan = false): Promise<void> {
-    this.identityCheckedAt.set(accountId, Date.now());
-    const account = findAccount(await this.store.read(), accountId);
+    const state = await this.store.read();
+    const account = findAccount(state, accountId);
     // A Pi API account's key is only known to work from a turn: a refused one is learned from a failed turn.
-    if (!account || account.auth === "api") return;
+    if (!account || account.auth === "api" || this.signInProbeBlocked(state, account)) return;
+    const startedAt = Date.now();
+    this.identityCheckedAt.set(accountId, startedAt);
     // A check that can't tell (Claude's keychain unreadable just now, say) changes nothing; the next one may.
     const read = () =>
       this.adapters[account.family].identity(account.home, { livePlan: livePlan && account.family === "claude" }).catch((error: unknown) => {
@@ -848,13 +854,16 @@ export class Service {
     if (identity && !identity.signedIn && account.signedIn) {
       // One reading taken while another process renews the token can say signed out (see `SIGN_OUT_RECHECK_MS`).
       await delay(this.signOutRecheckMs);
+      if (this.signInInFlight(accountId, startedAt)) return;
       identity = await read();
     }
     if (!identity) return;
     let handedOver = false;
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
-      if (target) handedOver = applyIdentity(target, identity, draft);
+      if (target && target.home === account.home && !this.signInProbeBlocked(draft, target) && !this.signInInFlight(accountId, startedAt)) {
+        handedOver = applyIdentity(target, identity, draft);
+      }
     });
     if (handedOver) this.forgetReading(accountId);
   }
@@ -1663,7 +1672,7 @@ export class Service {
       const refusal = azure ? detectAzureSignOut(turn) : bedrock ? (bedrockRefusal?.message ?? null) : adapter.detectSignOut(turn);
       const problem: Problem | null = hit
         ? { kind: "limit", hit }
-        : refusal && (await this.confirmSignedOut(accountId, refusal, bedrockRefusal?.model === true))
+        : refusal && (await this.confirmSignedOut(accountId, refusal, bedrockRefusal?.model === true, endedAt))
           ? { kind: "signed_out" }
           : null;
       if (problem) {
@@ -1780,7 +1789,7 @@ export class Service {
   }
 
   /** Re-checks the account an agent was using; true when it really is signed out now. */
-  private async confirmSignedOut(accountId: string | null, refusal?: string | boolean, checked = false): Promise<boolean> {
+  private async confirmSignedOut(accountId: string | null, refusal?: string | boolean, checked = false, endedAt = Date.now()): Promise<boolean> {
     if (!accountId) return false;
     const state = await this.store.read();
     const account = findAccount(state, accountId);
@@ -1806,6 +1815,18 @@ export class Service {
         }
       });
       return true;
+    }
+    if (account?.kind === "managed" && account.family === "codex" && typeof refusal === "string" && codexRefreshRejected(refusal)) {
+      let marked = false;
+      await this.store.update((draft) => {
+        const target = findAccount(draft, accountId);
+        if (!target || target.home !== account.home || this.signInInFlight(accountId, endedAt)) return;
+        target.signedIn = false;
+        target.requiresSignIn = true;
+        dropNextPick(draft, target);
+        marked = true;
+      });
+      return marked;
     }
     await this.refreshIdentity(accountId);
     return findAccount(await this.store.read(), accountId)?.signedIn === false;
@@ -4224,6 +4245,29 @@ export class Service {
 
   // ------------------------------------------------------------------ usage
 
+  /** Login verification reads the CLI directly. Polls wait for that flow to settle. */
+  private signInInFlight(accountId: string, since?: number): boolean {
+    for (const login of this.logins.values()) {
+      if (login.accountId !== accountId) continue;
+      if (login.finishedAt === null || login.saving || (since !== undefined && login.finishedAt >= since)) return true;
+    }
+    return false;
+  }
+
+  private signInProbeBlocked(state: StoredState, account: StoredAccount): boolean {
+    if (account.requiresSignIn || this.signInInFlight(account.id)) return true;
+    // Codex's rate-limit RPC can refresh too. Leave it to the CLI handling the turn.
+    return account.family === "codex" && this.hasRunningTurn(state, account.id);
+  }
+
+  private hasRunningTurn(state: StoredState, accountId: string): boolean {
+    for (const [agentId, session] of Object.entries(state.sessions)) {
+      const startedAt = this.turnStartedAt.get(agentId);
+      if (session.accountId === accountId && startedAt !== undefined && startedAt === this.turnAt.get(agentId)) return true;
+    }
+    return false;
+  }
+
   /**
    * `renewLogin` lets the CLI refresh an expired sign-in first (explicit refreshes: it's slow). Other
    * reads may renew it too, at most every RENEW_LOGIN_MS (see `renewsInBackground`).
@@ -4231,24 +4275,33 @@ export class Service {
   refreshUsage(accountId: string, force = false, renewLogin = false): Promise<void> {
     const pending = this.usageInFlight.get(accountId);
     if (pending) return pending;
-    const now = Date.now();
+    const startedAt = Date.now();
     // The provider asked us to wait; asking sooner would only be refused again.
-    if (now < (this.usageRetryAt.get(accountId) ?? 0)) return Promise.resolve();
-    const since = now - (this.usageAttemptAt.get(accountId) ?? 0);
+    if (startedAt < (this.usageRetryAt.get(accountId) ?? 0)) return Promise.resolve();
+    const since = startedAt - (this.usageAttemptAt.get(accountId) ?? 0);
     const task = (async () => {
-      const account = findAccount(await this.store.read(), accountId);
+      const state = await this.store.read();
+      const account = findAccount(state, accountId);
       // An API account (an added Pi account) has no subscription windows to read.
-      if (!account || account.auth === "api") return;
+      if (!account || account.auth === "api" || this.signInProbeBlocked(state, account)) return;
       const spacing = this.adapters[account.family].usageSpacingMs;
       if (since < (force ? spacing : Math.max(spacing, 60_000))) return;
       this.usageAttemptAt.set(accountId, Date.now());
-      const renew = renewLogin || this.renewsInBackground(account, Date.now());
+      const renew = account.family === "claude" && !this.hasRunningTurn(state, account.id) && (renewLogin || this.renewsInBackground(account, Date.now()));
       if (renew) this.renewAttemptAt.set(accountId, Date.now());
-      const { retryAt, ...read } = await this.adapters[account.family]
+      const { retryAt, refreshRejected, ...read } = await this.adapters[account.family]
         .usage(account.home, { renewLogin: renew })
         .catch(
-          (error: unknown): UsageRead => ({ fetchedAt: new Date().toISOString(), windows: [], error: describe(error), cached: false, resets: null }),
+          (error: unknown): UsageRead => ({
+            fetchedAt: new Date().toISOString(), windows: [],
+            error: account.family === "codex" ? "Codex could not read account usage." : describe(error),
+            cached: false, resets: null,
+          }),
         );
+      if (this.signInInFlight(accountId, startedAt)) return;
+      if (refreshRejected && account.kind === "managed" && account.family === "codex") {
+        await this.confirmSignedOut(accountId, CODEX_RECONNECT, false, startedAt);
+      }
       if (retryAt) this.usageRetryAt.set(accountId, retryAt);
       else this.usageRetryAt.delete(accountId);
       const usage: Usage = { ...read, credits: read.credits ?? null };
@@ -4520,6 +4573,7 @@ export class Service {
 
     return {
       version: 1 as const,
+      display: this.prefs.display,
       accounts,
       agents: routes,
       logins: [...this.logins.values()].map((login) => login.view),
@@ -5192,7 +5246,7 @@ export class Service {
           if (result.outcome === "failed" && result.timedOut) {
             // The reload may yet open: the binding stays, and the row says the move is still to come.
             await this.noteOutcome(paseo, agentId, row, result);
-            return reply("pending", null, "The reload is taking a while. The agent's timeline and zerosub.state say where it lands.", { stopped: ended });
+            return reply("pending", null, "The reload is taking a while. The agent's timeline and paseo-account-relay.state say where it lands.", { stopped: ended });
           }
           await restore();
           if (result.outcome === "failed") return reply("refused", "reload_failed", `It couldn't be reopened on that account: ${result.error}`, { stopped });
@@ -5204,7 +5258,7 @@ export class Service {
       handedOff = true;
       if (await settles(move, replyBy - Date.now())) return move;
       move.catch((error: unknown) => log(`moving ${agentId} before the limit failed`, error));
-      return reply("pending", null, "It's still moving. The agent's timeline and zerosub.state say where it lands.", { stopped: ended });
+      return reply("pending", null, "It's still moving. The agent's timeline and paseo-account-relay.state say where it lands.", { stopped: ended });
     } finally {
       if (!handedOff) release();
     }
@@ -5618,7 +5672,7 @@ export class Service {
    */
   private launcherAccounts(state: StoredState, kind: LauncherKind = "claude"): LauncherAccount[] {
     return state.accounts.flatMap((account) =>
-      account.family === kind && account.kind === "managed" && account.home && !isBedrockAccount(account)
+      account.family === kind && account.kind === "managed" && account.home && !account.requiresSignIn && !isBedrockAccount(account)
         ? [{ id: account.id, label: account.label, home: account.home }]
         : [],
     );
@@ -6364,6 +6418,122 @@ export class Service {
 
   // ------------------------------------------------------------------ RPC: sign-in
 
+  async exportConnections(): Promise<ConnectionProfiles> {
+    return this.connectionProfiles((await this.store.read()).accounts);
+  }
+
+  private connectionProfiles(source: readonly StoredAccount[]): ConnectionProfiles {
+    const accounts = source.flatMap((account) => {
+      const { id, family, label, disabled, pausedFor, kind, auth } = account;
+      if (kind !== "managed" || auth !== "subscription" || (family !== "claude" && family !== "codex")) return [];
+      return [{ id, family, label: label.slice(0, 254), disabled: disabled && !pausedFor }];
+    });
+    const profiles = ConnectionProfilesSchema.safeParse({ format: "paseo-account-relay", version: 1, accounts });
+    if (!profiles.success) throw new Error("Could not export the connection profiles. An account has an invalid profile or the list exceeds 200 accounts.");
+    return profiles.data;
+  }
+
+  async importConnections(json: string): Promise<{ added: number; skipped: number }> {
+    return this.addConnectionProfiles(parseConnectionProfiles(json).accounts);
+  }
+
+  async listLegacyConnections(): Promise<ConnectionProfiles> {
+    return this.connectionProfiles((await this.readLegacyConnections()).accounts);
+  }
+
+  private async readLegacyConnections(): Promise<Pick<StoredState, "accounts" | "moves">> {
+    const raw = await readJson(join(paseoHome(), "zerosub", "state.json")).catch(() => undefined);
+    const legacy = StoredStateSchema.pick({ accounts: true, moves: true }).safeParse(raw);
+    if (!legacy.success) throw new Error("Could not read the ZeroSub account registry on this host.");
+    return legacy.data;
+  }
+
+  importLegacyConnections(canReuseSignIns: () => boolean, accountIds?: readonly string[]): Promise<{ added: number; skipped: number; reused: number }> {
+    return this.loginLocks.claude.run(() => this.loginLocks.codex.run(() => this.importLegacyProfiles(canReuseSignIns, accountIds)));
+  }
+
+  private async importLegacyProfiles(canReuseSignIns: () => boolean, accountIds?: readonly string[]): Promise<{ added: number; skipped: number; reused: number }> {
+    const legacy = await this.readLegacyConnections();
+    const all = this.connectionProfiles(legacy.accounts);
+    const profiles = (accountIds ? selectConnectionProfiles(all, new Set(accountIds)) : all).accounts;
+    if (!canReuseSignIns()) return { ...await this.addConnectionProfiles(profiles), reused: 0 };
+
+    const current = await this.store.read();
+    const candidates = new Map<string, StoredAccount & { home: string }>();
+    for (const { id } of profiles) {
+      const source = legacy.accounts.find((account) => account.id === id);
+      const existing = findAccount(current, id);
+      if (!source?.home || !source.signedIn || source.requiresSignIn || legacy.moves[id]) continue;
+      if (existing && !(await this.emptyConnectionProfile(current, existing))) continue;
+      if (await reusableLegacyHome(source.home, source.family)) candidates.set(id, { ...source, home: source.home });
+    }
+
+    let added = 0;
+    let reused = 0;
+    let skipped = 0;
+    await this.store.update((draft) => {
+      const reuse = canReuseSignIns();
+      for (const profile of profiles) {
+        const existing = findAccount(draft, profile.id);
+        const source = reuse ? candidates.get(profile.id) : undefined;
+        if (source && (!existing || (existing.home === findAccount(current, profile.id)?.home &&
+          existing.family === profile.family && existing.kind === "managed" && existing.auth === "subscription" &&
+          existing.requiresSignIn && !existing.identity && !draft.moves[existing.id] && !this.signInInFlight(existing.id))) &&
+          !draft.cleanup[source.home] && !draft.accounts.some((entry) => entry.home && resolve(entry.home) === source.home) &&
+          !managedLoginDuplicate(draft, source.family, source, source.id)) {
+          const target = existing ?? this.newConnectionProfile(profile);
+          Object.assign(target, {
+            home: source.home, signedIn: true, email: source.email,
+            plan: source.plan, organization: source.organization, identity: source.identity,
+          });
+          delete target.requiresSignIn;
+          if (!existing) {
+            draft.accounts.push(target);
+            added += 1;
+          }
+          enforceSubscriptionLoginPair(draft, target, this.adapters[target.family].portable);
+          reused += 1;
+        } else if (!existing) {
+          draft.accounts.push(this.newConnectionProfile(profile));
+          added += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+    });
+    return { added, skipped, reused };
+  }
+
+  private async emptyConnectionProfile(state: StoredState, account: StoredAccount): Promise<boolean> {
+    if (!account.requiresSignIn || account.identity || !account.home || !inHomesDir(account.home) ||
+      state.moves[account.id] || this.signInInFlight(account.id)) return false;
+    return lstat(account.home).then(() => false, (error: NodeJS.ErrnoException) => error.code === "ENOENT");
+  }
+
+  private newConnectionProfile({ id, family, label, disabled }: ConnectionProfiles["accounts"][number]): StoredAccount {
+    const home = join(homesDir(), `${family}-${randomBytes(6).toString("hex")}`);
+    return {
+      ...newAccount({ id, family, kind: "managed", home }),
+      label,
+      autoLabel: false,
+      disabled,
+      signedIn: false,
+      requiresSignIn: true,
+    };
+  }
+
+  private async addConnectionProfiles(profiles: ConnectionProfiles["accounts"]): Promise<{ added: number; skipped: number }> {
+    let added = 0;
+    await this.store.update((draft) => {
+      for (const profile of profiles) {
+        if (findAccount(draft, profile.id)) continue;
+        draft.accounts.push(this.newConnectionProfile(profile));
+        added += 1;
+      }
+    });
+    return { added, skipped: profiles.length - added };
+  }
+
   startLogin(family: Family, method: LoginMethod, accountId?: string, proxy?: string, shareSessions?: boolean): Promise<LoginView> {
     return this.loginLocks[family].run(() => this.beginLogin(family, method, accountId, proxy, shareSessions));
   }
@@ -6484,6 +6654,9 @@ export class Service {
     const state = await this.store.read();
     const existing = findAccount(state, session.accountId);
     if (session.accountId && !existing) return this.failLogin(session, REMOVED_WHILE_SIGNING_IN);
+    if (existing?.requiresSignIn && !identity.identity) {
+      return this.failLogin(session, "Sign in with a subscription to connect this account.");
+    }
     if (existing?.kind === "managed" && existing.identity && identity.identity && !sameAccountIdentity(session.family, existing, identity)) {
       // Signing an account back in must not quietly turn it into a different login.
       if (session.home) await adapter.logout(session.home).catch(() => undefined);
@@ -6501,7 +6674,7 @@ export class Service {
     const duplicate = existing?.kind === "main" ? undefined :
       managedLoginDuplicate(refreshCli ? await this.store.read() : state, session.family, identity, session.accountId);
     if (duplicate) {
-      if (!existing && session.home) await adapter.logout(session.home).catch(() => undefined);
+      if ((!existing || (existing.requiresSignIn && !existing.identity)) && session.home) await adapter.logout(session.home).catch(() => undefined);
       return this.failLogin(
         session,
         `${identity.email ?? "That account"} is already added as "${duplicate.label}". Sign in with a different account.`,
@@ -6536,6 +6709,7 @@ export class Service {
         account.limitedUntil = null;
         account.limitKind = null;
         account.modelLimits = {};
+        delete account.requiresSignIn;
         handedOver = applyIdentity(account, identity, draft);
         enforceSubscriptionLoginPair(draft, account, this.adapters[account.family].portable);
       });
@@ -6701,6 +6875,21 @@ function sameApiIdentity(identity: string | null, wanted: string): boolean {
 
 function keyDigest(key: string): string {
   return createHash("sha256").update(key).digest("hex").slice(0, 16);
+}
+
+/** Reuses the directory itself so the CLI keeps one token store and the same session paths. */
+async function reusableLegacyHome(home: string, family: Family): Promise<boolean> {
+  try {
+    if (resolve(home) !== home || !(await lstat(home)).isDirectory() || await reachesCliHome(home)) return false;
+    if (family === "claude") return await hasLocalClaudeSignIn(home);
+    const file = join(home, "auth.json");
+    if (!(await lstat(file)).isFile()) return false;
+    const auth = await readJson(file) as { auth_mode?: string; tokens?: { access_token?: string } } | undefined;
+    return (auth?.auth_mode === undefined || auth.auth_mode === "chatgpt") &&
+      typeof auth?.tokens?.access_token === "string" && auth.tokens.access_token.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function newAccount(fields: Pick<StoredAccount, "id" | "family" | "kind" | "home"> & Partial<Pick<StoredAccount, "auth" | "provider">>): StoredAccount {

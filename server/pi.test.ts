@@ -27,7 +27,7 @@ const BLANK_ANTHROPIC = {
   ANTHROPIC_SERVICE_ACCOUNT_ID: "",
   ANTHROPIC_WORKSPACE_ID: "",
 };
-const SAVED = ["PASEO_HOME", "ZEROSUB_PI_DIR", "ZEROSUB_LAUNCHER_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE", "ANTHROPIC_SERVICE_ACCOUNT_ID", "ANTHROPIC_WORKSPACE_ID", "OPENROUTER_API_KEY", "QWEN_TOKEN_PLAN_API_KEY", "QWEN_TOKEN_PLAN_TEAM_API_KEY", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "NO_PROXY", "no_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] as const;
+const SAVED = ["PASEO_HOME", "ACCOUNT_RELAY_PI_DIR", "ACCOUNT_RELAY_LAUNCHER_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE", "ANTHROPIC_SERVICE_ACCOUNT_ID", "ANTHROPIC_WORKSPACE_ID", "OPENROUTER_API_KEY", "QWEN_TOKEN_PLAN_API_KEY", "QWEN_TOKEN_PLAN_TEAM_API_KEY", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "NO_PROXY", "no_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] as const;
 
 let root: string;
 let main: string;
@@ -44,9 +44,9 @@ beforeEach(async () => {
   process.env.PI_CODING_AGENT_DIR = main;
   process.env.PASEO_HOME = join(root, "paseo");
   // Never ~/.pi-config: added accounts' folders and scripts are kept there.
-  process.env.ZEROSUB_PI_DIR = join(root, "pi-config");
+  process.env.ACCOUNT_RELAY_PI_DIR = join(root, "pi-config");
   // Never ~/.claude-config either: added Claude accounts' scripts go there.
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "claude-config");
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "claude-config");
   await mkdir(join(main, "sessions"), { recursive: true });
   await mkdir(join(main, "extensions"), { recursive: true });
   await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic" }));
@@ -121,7 +121,7 @@ describe("a Pi account's generated files", () => {
 
 describe("a Pi account's home", () => {
   it("shares the CLI login's entries and keeps its sign-ins, models and catalog to itself", async () => {
-    const home = join(root, "paseo", "zerosub", "homes", "pi-aaaaaaaaaaaa");
+    const home = join(root, "paseo", "paseo-account-relay", "homes", "pi-aaaaaaaaaaaa");
     await writePiAccountApi(home, { key: KEY, baseUrl: "https://gw.example.com/" });
     await preparePiHome(home, true);
 
@@ -297,7 +297,7 @@ describe("PiAdapter", () => {
 
     await adapter.setProxy(null, "http://127.0.0.1:7890");
     expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8"))).toEqual({ defaultProvider: "anthropic", httpProxy: "http://127.0.0.1:7890" });
-    expect((await readdir(join(root, "paseo", "zerosub", "backups"))).filter((name) => name.startsWith("pi-settings-"))).toHaveLength(1);
+    expect((await readdir(join(root, "paseo", "paseo-account-relay", "backups"))).filter((name) => name.startsWith("pi-settings-"))).toHaveLength(1);
     expect(await adapter.proxyState(null)).toMatchObject({ own: "http://127.0.0.1:7890", file: expect.stringContaining("settings.json"), inherited: null });
     expect(await adapter.env(null, { cwd: "/work" })).toEqual({ PI_CODING_AGENT_DIR: null, ...viaProxy("http://127.0.0.1:7890") });
 
@@ -460,12 +460,12 @@ describe("PiAdapter", () => {
     expect((await lstat(join(main, "settings.json"))).isSymbolicLink()).toBe(true);
     expect(JSON.parse(await readFile(real, "utf8")).httpProxy).toBe("http://u:secret@127.0.0.1:7890");
     expect((await stat(real)).mode & 0o777).toBe(0o600);
-    const backups = join(root, "paseo", "zerosub", "backups");
+    const backups = join(root, "paseo", "paseo-account-relay", "backups");
     for (const name of await readdir(backups)) expect((await stat(join(backups, name))).mode & 0o077).toBe(0);
   });
 
   it("gives an added account with a proxy its own settings with httpProxy, and the shared ones back without", async () => {
-    const home = join(root, "paseo", "zerosub", "homes", "pi-bbbbbbbbbbbb");
+    const home = join(root, "paseo", "paseo-account-relay", "homes", "pi-bbbbbbbbbbbb");
     await writePiAccountApi(home, { key: KEY, baseUrl: null });
     await preparePiHome(home, true);
     expect((await lstat(join(home, "settings.json"))).isSymbolicLink()).toBe(true);
@@ -488,7 +488,7 @@ describe("PiAdapter", () => {
   });
 
   it("takes a cleared or changed proxy out of the account's own settings when Pi's login has none to share, or none that parse", async () => {
-    const home = join(root, "paseo", "zerosub", "homes", "pi-cccccccccccc");
+    const home = join(root, "paseo", "paseo-account-relay", "homes", "pi-cccccccccccc");
     await writePiAccountApi(home, { key: KEY, baseUrl: null });
     await rm(join(main, "settings.json"));
     await writePiAccountProxy(home, "http://u:p@127.0.0.1:7890");
@@ -536,7 +536,7 @@ describe("Pi's own login's key", () => {
       providers: { ollama: { baseUrl: "http://localhost" }, anthropic: { baseUrl: "https://gw.example.com" } },
     });
     expect(await adapter.api(null)).toMatchObject({ keyHint: "4242", baseUrl: "https://gw.example.com" });
-    const backups = join(root, "paseo", "zerosub", "backups");
+    const backups = join(root, "paseo", "paseo-account-relay", "backups");
     const names = await readdir(backups);
     expect(names.filter((name) => name.startsWith("pi-auth-"))).toHaveLength(1);
     expect(names.filter((name) => name.startsWith("pi-models-"))).toHaveLength(1);
@@ -552,7 +552,7 @@ describe("Pi's own login's key", () => {
     const adapter = new PiAdapter();
     await adapter.setApi(null, { key: "!echo$X", baseUrl: null });
     expect(JSON.parse(await readFile(join(main, "auth.json"), "utf8")).anthropic).toEqual({ type: "api_key", key: "$!echo$$X" });
-    const backups = async () => (await readdir(join(root, "paseo", "zerosub", "backups"))).filter((name) => name.startsWith("pi-auth-")).length;
+    const backups = async () => (await readdir(join(root, "paseo", "paseo-account-relay", "backups"))).filter((name) => name.startsWith("pi-auth-")).length;
     const before = await backups();
     await adapter.setApi(null, { key: "!echo$X", baseUrl: null });
     expect(await backups()).toBe(before);
@@ -708,9 +708,9 @@ describe("Pi accounts in the service", () => {
 
       const id = await service.addApiAccount({ label: "Work key", key: KEY, proxy: "http://127.0.0.1:7890" });
       expect(id).toMatch(/^pi-[0-9a-f]{12}$/);
-      // Set up in homes/, then kept beside its script in ~/.pi-config (ZEROSUB_PI_DIR here).
+      // Set up in homes/, then kept beside its script in ~/.pi-config (ACCOUNT_RELAY_PI_DIR here).
       const home = join(root, "pi-config", "pi-work-key");
-      await expect(stat(join(root, "paseo", "zerosub", "homes", id))).rejects.toThrow();
+      await expect(stat(join(root, "paseo", "paseo-account-relay", "homes", id))).rejects.toThrow();
       expect(JSON.parse(await readFile(join(home, "auth.json"), "utf8")).anthropic).toEqual({ type: "api_key", key: KEY });
       const script = await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8");
       expect(script).toContain(`export PI_CODING_AGENT_DIR='${home}'`);
@@ -956,7 +956,7 @@ describe("Pi accounts in the service", () => {
       const scan = pi.homesInUse.bind(pi);
       pi.homesInUse = async (homes) => (pi.inUse.has("*") ? new Set(homes.filter((home) => home.includes("/homes/"))) : scan(homes));
       const id = await service.addApiAccount({ label: "Work key", key: KEY });
-      const from = join(root, "paseo", "zerosub", "homes", id);
+      const from = join(root, "paseo", "paseo-account-relay", "homes", id);
       const to = join(root, "pi-config", "pi-work-key");
       expect(findAccount(await store.read(), id)?.home).toBe(from);
       let card = (await service.view(paseo as never)).accounts.find((account) => account.id === id);
@@ -1001,7 +1001,7 @@ describe("Pi accounts in the service", () => {
       const proxy = "http://127.0.0.1:7890";
       const id = await service.addApiAccount({ label: "Work key", key: KEY, proxy });
       await service.setDefault(paseo as never, id);
-      const from = join(root, "paseo", "zerosub", "homes", id);
+      const from = join(root, "paseo", "paseo-account-relay", "homes", id);
       const to = join(root, "pi-config", "pi-work-key");
       pi.inUse.clear();
       vi.setSystemTime(Date.now() + 31_000);
@@ -1047,7 +1047,7 @@ describe("Pi accounts in the service", () => {
       const scan = pi.homesInUse.bind(pi);
       pi.homesInUse = async (homes) => (pi.inUse.has("held") ? new Set(homes) : scan(homes));
       const id = await service.addApiAccount({ label: "Work key", key: KEY });
-      const from = join(root, "paseo", "zerosub", "homes", id);
+      const from = join(root, "paseo", "paseo-account-relay", "homes", id);
       const to = join(root, "pi-config", "pi-work-key");
       pi.inUse.clear();
       vi.setSystemTime(Date.now() + 31_000);
@@ -1192,7 +1192,7 @@ describe("Pi accounts in the service", () => {
     const moved = await first.addApiAccount({ label: "Moved", key: KEY });
     const stayed = await first.addApiAccount({ label: "Stayed", key: `${KEY}-2` });
     await first.stop();
-    const homes = join(root, "paseo", "zerosub", "homes");
+    const homes = join(root, "paseo", "paseo-account-relay", "homes");
     const movedTo = join(root, "pi-config", "moved");
     // Stopped after the folder was renamed but before the account's new home was saved, and stopped
     // before the other's folder moved at all.
@@ -1276,7 +1276,7 @@ describe("Pi accounts in the service", () => {
   it("can't disable a Pi account, and deletes a home an add left unsaved before a restart", async () => {
     const store = new StateStore(join(root, "state.json"));
     // An add cut short after its key was written: the home is on the cleanup list, and no account has it.
-    const left = join(root, "paseo", "zerosub", "homes", "pi-cccccccccccc");
+    const left = join(root, "paseo", "paseo-account-relay", "homes", "pi-cccccccccccc");
     await writePiAccountApi(left, { key: KEY, baseUrl: null });
     await store.update((draft) => {
       draft.cleanup[left] = { family: "pi", accountId: "pi-cccccccccccc", why: "unfinished", at: new Date().toISOString() };
@@ -1326,8 +1326,8 @@ describe("the account scripts", () => {
   async function setUp(broken: "claude" | "pi") {
     // A file where the folder's parent should be, so making the folder fails (ENOTDIR).
     await writeFile(join(root, "a-file"), "");
-    if (broken === "claude") process.env.ZEROSUB_LAUNCHER_DIR = join(root, "a-file", "claude-config");
-    else process.env.ZEROSUB_PI_DIR = join(root, "a-file", "pi-config");
+    if (broken === "claude") process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "a-file", "claude-config");
+    else process.env.ACCOUNT_RELAY_PI_DIR = join(root, "a-file", "pi-config");
     const claudeHome = join(root, "elsewhere", "claude-work");
     const piHome = join(root, "elsewhere", "pi-work");
     await mkdir(claudeHome, { recursive: true });
@@ -1380,7 +1380,7 @@ describe("the account scripts", () => {
       await tick();
       const launcher = async () => (await service.view(paseo as never)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.launcher;
       expect(await launcher()).toBe("claude-work.sh");
-      process.env.ZEROSUB_LAUNCHER_DIR = join(root, "a-file", "claude-config");
+      process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "a-file", "claude-config");
       await tick();
       expect(await launcher()).toBe("claude-work.sh");
     } finally {

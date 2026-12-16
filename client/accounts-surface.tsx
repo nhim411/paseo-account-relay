@@ -6,6 +6,7 @@ import { ScrollView, Text, View } from "react-native";
 import { codexFastExpiresAt } from "../shared/codex-fast-date";
 import { accountSubtitle, describeReopen, formatAge, formatCredits, formatExtraUsage, formatPlan, isDisabled, staleNotice, usageSummary } from "../shared/format";
 import { FAMILY_LABEL, HAND_OFF, shownFamilies, type AccountView, type Family, type StateView } from "../shared/model";
+import { providerVisible } from "../shared/display";
 import { preferences } from "../shared/preferences";
 import {
   clearAccountLimit,
@@ -23,6 +24,9 @@ import { AzureAccountModal, AzureUsage, azureCardDetails } from "./azure-account
 import { BedrockAccountModal, BedrockUsage, bedrockCardDetails } from "./bedrock-account";
 import { CodexFastModal } from "./codex-fast";
 import { ComposerPillRows } from "./composer-settings";
+import { ConnectionProfilesModal } from "./connection-profiles";
+import { DisplaySettings } from "./display-settings";
+import { LanguageProvider, translator, useTranslator } from "./localization";
 import { ForkDestinationRows, OpenCodeForkRows } from "./fork-settings";
 import { AddPiAccountModal, ApiKeyModal, HomesHint, PiSectionNotes, ProxyModal, ShellHint, piCardDetails } from "./pi-accounts";
 import { PaceSection } from "./pace";
@@ -36,8 +40,11 @@ type Theme = PluginSurfaceProps["theme"];
 export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStore }) {
   const { theme, layout, host, store } = props;
   const { state, error, updatedAt } = useStore(store);
+  const display = state?.display;
+  const t = translator(display?.language);
   const text = useText(theme);
   const [adding, setAdding] = useState<{ family: Family; accountId?: string } | null>(null);
+  const [transfer, setTransfer] = useState<"export" | "import" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshUsage = useCallback(async () => {
     setRefreshing(true);
@@ -57,8 +64,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
   // An optional provider (Pi, Grok, Cursor) shows once its CLI login is registered (its CLI is there,
   // and for Grok and Cursor a Paseo provider runs it) or an account of it was added.
-  const families = shownFamilies(state?.accounts ?? []);
-  return (
+  const families = shownFamilies(state?.accounts ?? []).filter((family) => providerVisible(display, family));
+  const content = (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <ScrollView
         contentContainerStyle={{
@@ -70,17 +77,15 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         }}
       >
         <View style={{ gap: 6 }}>
-          <Text style={[text.small, { fontWeight: "600", letterSpacing: 0.4 }]}>ZeroSub</Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <Text style={text.title} accessibilityRole="header">
-              Subscription accounts
-            </Text>
-            {state ? (
+              {t("Subscription accounts")}</Text>
+            {state && !state.standby ? (
               <IconButton
                 theme={theme}
                 icon="RefreshCw"
-                label="Refresh usage"
-                tooltip="Refresh usage for every account now"
+                label={t("Refresh usage")}
+                tooltip={t("Refresh usage for every account now")}
                 tooltipPlacement="bottom"
                 busy={refreshing}
                 onPress={() => void refreshUsage()}
@@ -88,16 +93,23 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             ) : null}
           </View>
           <Text style={text.muted}>
-            Keep several Claude, ChatGPT, Grok and Cursor accounts signed in, and run Pi on several Anthropic API keys. Each agent uses one;{" "}
+            {t("Keep several accounts signed in and choose which account each agent uses.")}{" "}
             {state?.autoSwitch
               ? state.autoContinue
-                ? "when a Claude or ChatGPT account hits its limit, agents move to another and keep going."
-                : "when a Claude or ChatGPT account hits its limit, agents move to another and wait for you there."
-              : "when an account hits its limit, move its agents to another from their account button, or turn on automatic switching below."}
+                ? t("When a Claude or ChatGPT account hits its limit, agents move to another and keep going.")
+                : t("When a Claude or ChatGPT account hits its limit, agents move to another and wait for you there.")
+              : t("To move agents after a limit, use their account button or turn on automatic switching below.")}
           </Text>
         </View>
 
         {multiHost ? <HostScope theme={theme} label={host.label} /> : null}
+
+        {state && !offline ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Button theme={theme} label={t("Import profiles")} onPress={() => setTransfer("import")} />
+            <Button theme={theme} label={t("Export profiles")} onPress={() => setTransfer("export")} />
+          </View>
+        ) : null}
 
         {error && (offline || !state) ? (
           <Card theme={theme}>
@@ -106,13 +118,13 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 ? `Can't reach ${host.label}. Its accounts are saved on that machine${
                     state ? "; this is how they looked last." : " and show up here once it reconnects."
                   }`
-                : `Could not reach the daemon: ${error}`}
+                : t("Could not reach the daemon: {error}", { error })}
             </Text>
             <Button
               theme={theme}
-              label="Try again"
+              label={t("Try again")}
               icon="RefreshCw"
-              tooltip="Ask this host for its accounts again"
+              tooltip={t("Ask this host for its accounts again")}
               tooltipAlign="start"
               onPress={() => void store.refresh()}
             />
@@ -126,13 +138,15 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
         {state?.warnings.map((warning) => (
           <Card theme={theme} key={warning}>
-            <Text style={text.warning}>{warning}</Text>
+            <Text style={text.warning}>{t(warning)}</Text>
           </Card>
         ))}
 
-        {!state && !error ? <Text style={text.muted}>Loading accounts…</Text> : null}
+        {!state && !error ? <Text style={text.muted}>{t("Loading accounts…")}</Text> : null}
 
-        {state
+        <DisplaySettings theme={theme} compact onSaved={() => void store.refresh({ fresh: true })} />
+
+        {state && !state.standby
           ? families.map((family) => (
               <FamilySection
                 key={family}
@@ -148,8 +162,10 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             ))
           : null}
 
-        <AutomationSettings theme={theme} compact={layout.compact} />
+        {!state?.standby ? <AutomationSettings theme={theme} compact={layout.compact} /> : null}
       </ScrollView>
+
+      {transfer ? <ConnectionProfilesModal key={`${host.id}:${transfer}`} mode={transfer} theme={theme} store={store} onClose={() => setTransfer(null)} /> : null}
 
       {adding?.family === "pi" ? (
         <AddPiAccountModal theme={theme} store={store} onClose={() => setAdding(null)} />
@@ -167,10 +183,12 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
       ) : null}
     </View>
   );
+  return <LanguageProvider language={display?.language}>{content}</LanguageProvider>;
 }
 
 /** Over the last state shown while the daemon doesn't answer; it goes once a refresh works again. */
 function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: string; onRetry(): void }) {
+  const t = useTranslator();
   const text = useText(theme);
   return (
     <View
@@ -195,8 +213,8 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
         theme={theme}
         size="small"
         icon="RefreshCw"
-        label="Try again"
-        tooltip="Ask this host for its accounts again"
+        label={t("Try again")}
+        tooltip={t("Ask this host for its accounts again")}
         tooltipAlign="end"
         onPress={onRetry}
       />
@@ -206,6 +224,7 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
 
 /** Says whose accounts these are when the app knows several hosts. */
 function HostScope({ theme, label }: { theme: Theme; label: string }) {
+  const t = useTranslator();
   const text = useText(theme);
   return (
     <View
@@ -222,12 +241,9 @@ function HostScope({ theme, label }: { theme: Theme; label: string }) {
     >
       <Icon name="Server" size={16} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={text.strong}>Accounts on {label}</Text>
+        <Text style={text.strong}>{t("Accounts on {host}", { host: label })}</Text>
         <Text style={text.small}>
-          Only agents on this host use them. Each host keeps its own accounts and settings, so sign in on
-          each host you use. Switch hosts with the host picker at the top; a host shows up there once ZeroSub
-          is installed on it.
-        </Text>
+          {t("Only agents on this host use them. Each host keeps its own accounts and settings, so sign in on each host you use. Switch hosts with the host picker at the top; a host shows up there once ZeroSub is installed on it.")}</Text>
       </View>
     </View>
   );
@@ -254,6 +270,7 @@ function FamilySection({
   onAdd(): void;
   onSignIn(account: AccountView): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   return (
     <View style={{ gap: 10 }}>
@@ -264,23 +281,23 @@ function FamilySection({
         <Button
           theme={theme}
           icon="Plus"
-          label={compact ? "Add" : "Add account"}
-          accessibilityLabel={`Add ${FAMILY_LABEL[family]} account`}
+          label={compact ? t("Add") : t("Add account")}
+          accessibilityLabel={t("Add {provider} account", { provider: FAMILY_LABEL[family] })}
           tooltip={
             family === "pi"
-              ? "Add a Pi account with an Anthropic API key and its own proxy"
+              ? t("Add a Pi account with an Anthropic API key and its own proxy")
               : family === "codex"
-                ? "Sign in another ChatGPT account, or add an Azure OpenAI key"
+                ? t("Sign in another ChatGPT account, or add an Azure OpenAI key")
                 : family === "claude"
-                  ? "Sign in another Claude account, or add an API key or AWS Bedrock"
-                  : `Sign in another ${FAMILY_LABEL[family]} account`
+                  ? t("Sign in another Claude account, or add an API key or AWS Bedrock")
+                  : t("Sign in another {provider} account", { provider: FAMILY_LABEL[family] })
           }
           tooltipAlign="end"
           onPress={onAdd}
         />
       </View>
       {accounts.length === 0 ? (
-        <Text style={text.muted}>No {FAMILY_LABEL[family]} accounts yet.</Text>
+        <Text style={text.muted}>{t("No {provider} accounts yet.", { provider: FAMILY_LABEL[family] })}</Text>
       ) : null}
       {family === "pi" ? <PiSectionNotes theme={theme} state={state} accounts={accounts} store={store} /> : null}
       {family === "claude" && state.launchers ? (
@@ -295,8 +312,7 @@ function FamilySection({
       {family === "claude" && state.claudeHomes ? <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} /> : null}
       {!HAND_OFF[family] ? (
         <Text style={text.small}>
-          A {FAMILY_LABEL[family]} conversation stays on the account it started on. New agents use the default account, or the
-          one you pick for them.
+          {t("A {provider} conversation stays on the account it started on. New agents use the default account, or the one you pick for them.", { provider: FAMILY_LABEL[family] })}
         </Text>
       ) : null}
       {chunk(accounts, compact ? 1 : 2).map((row) => (
@@ -347,6 +363,7 @@ function AccountCard({
   compact: boolean;
   onSignIn(): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const toast = useToast();
   const [busy, setBusy] = useState<"default" | "remove" | "clear" | "toggle" | "usage" | "next" | "sessions" | null>(null);
@@ -385,8 +402,8 @@ function AccountCard({
   const disabled = isDisabled(account);
   const faded = disabled ? { opacity: 0.55 } : null;
   const windows = account.usage?.windows ?? [];
-  const agents = account.agentCount === 0 ? "No agents" : `${account.agentCount} agent${account.agentCount === 1 ? "" : "s"}`;
-  const freshness = !signedOut && account.usage && windows.length > 0 ? `updated ${formatAge(account.usage.fetchedAt)}` : null;
+  const agents = account.agentCount === 0 ? t("No agents") : t(account.agentCount === 1 ? t("{count} agent") : t("{count} agents"), { count: account.agentCount });
+  const freshness = !signedOut && account.usage && windows.length > 0 ? t("updated {age}", { age: formatAge(account.usage.fetchedAt) }) : null;
 
   // Sets the account aside for a while, or brings it back; its agents move off it and back.
   const toggle = useCallback(async () => {
@@ -484,8 +501,8 @@ function AccountCard({
       const removed = !account.externalHome
         ? `Removed ${account.label}`
         : signingOut
-          ? `Removed ${account.label} from ZeroSub; it's signed out once no agent runs on it, and its files are kept`
-          : `Removed ${account.label} from ZeroSub; its sign-in and files are kept`;
+          ? `Removed ${account.label} from Account Relay; it's signed out once no agent runs on it, and its files are kept`
+          : `Removed ${account.label} from Account Relay; its sign-in and files are kept`;
       // An older server only says how many agents ran on it, not how moving them went.
       const message = result.moves
         ? describeReopen(removed, result.moves)
@@ -532,74 +549,74 @@ function AccountCard({
     default: {
       key: "default",
       icon: "Star",
-      label: "Make default",
-      tooltip: "Make default: new agents start on this account",
+      label: t("Make default"),
+      tooltip: t("Make default: new agents start on this account"),
       busy: busy === "default",
       onPress: () => void makeDefault(),
     },
     toggle: {
       key: "toggle",
       icon: disabled ? "CirclePlay" : "CirclePause",
-      label: disabled ? "Enable account" : "Disable for now",
-      tooltip: disabled ? "Enable: agents can use this account again" : "Disable for now: agents stop using it and move to your other accounts",
+      label: disabled ? t("Enable account") : t("Disable for now"),
+      tooltip: disabled ? t("Enable: agents can use this account again") : t("Disable for now: agents stop using it and move to your other accounts"),
       busy: busy === "toggle",
       onPress: () => void toggle(),
     },
     fast: {
       key: "fast",
       icon: "Zap",
-      label: "Fast mode",
+      label: t("Fast mode"),
       tooltip: fastUntil
         ? `Fast mode scheduled through the end of ${fastUntil} UTC`
-        : "Set when temporary Fast mode ends for this account",
+        : t("Set when temporary Fast mode ends for this account"),
       onPress: () => setEditingFast(true),
     },
     usage: {
       key: "usage",
       icon: "RefreshCw",
-      label: "Refresh usage",
-      tooltip: account.proxy ? `Refresh usage: read this account's now, through ${account.proxy}` : "Refresh usage: read this account's now",
+      label: t("Refresh usage"),
+      tooltip: account.proxy ? `Refresh usage: read this account's now, through ${account.proxy}` : t("Refresh usage: read this account's now"),
       busy: busy === "usage",
       onPress: () => void refreshUsage(),
     },
     api: {
       key: "api",
       icon: "KeyRound",
-      label: "API settings",
-      tooltip: account.family === "pi" ? "API settings: key and base URL" : "API settings: key, base URL and traffic switches",
+      label: t("API settings"),
+      tooltip: account.family === "pi" ? t("API settings: key and base URL") : t("API settings: key, base URL and traffic switches"),
       onPress: () => setEditingApi(true),
     },
     azure: {
       key: "azure",
       icon: "KeyRound",
-      label: "Azure settings",
-      tooltip: "Azure settings: endpoint, key and prices",
+      label: t("Azure settings"),
+      tooltip: t("Azure settings: endpoint, key and prices"),
       onPress: () => setEditingAzure(true),
     },
     bedrock: {
       key: "bedrock",
       icon: "KeyRound",
-      label: "Bedrock settings",
-      tooltip: "Bedrock settings: region, credentials, models and prices",
+      label: t("Bedrock settings"),
+      tooltip: t("Bedrock settings: region, credentials, models and prices"),
       onPress: () => setEditingBedrock(true),
     },
-    proxy: { key: "proxy", icon: "Globe", label: "Proxy", tooltip: "Proxy: the network this account uses", onPress: () => setEditingProxy(true) },
+    proxy: { key: "proxy", icon: "Globe", label: "Proxy", tooltip: t("Proxy: the network this account uses"), onPress: () => setEditingProxy(true) },
     sessions: {
       key: "sessions",
       icon: account.sessionsShared ? "Unlink" : "Link",
-      label: account.sessionsShared ? "Use its own sessions folder" : "Use the default sessions folder",
+      label: account.sessionsShared ? t("Use its own sessions folder") : t("Use the default sessions folder"),
       tooltip: account.sessionsShared
         ? "Uses the default sessions folder (~/.claude/sessions). Asks before giving this account a folder of its own again"
         : "Uses a sessions folder of its own. Asks before switching it to the default one (~/.claude/sessions)",
       busy: busy === "sessions",
       onPress: () => setConfirmSessions(true),
     },
-    rename: { key: "rename", icon: "Pencil", label: "Rename", tooltip: "Rename this account", onPress: () => setRenaming(true) },
+    rename: { key: "rename", icon: "Pencil", label: t("Rename"), tooltip: t("Rename this account"), onPress: () => setRenaming(true) },
     remove: {
       key: "remove",
       icon: "Trash2",
-      label: "Remove",
-      tooltip: account.externalHome ? "Remove from ZeroSub only: its sign-in, files and launcher stay" : api
+      label: t("Remove"),
+      tooltip: account.externalHome ? "Remove from Account Relay only: its sign-in, files and launcher stay" : api
           ? "Remove: delete its saved key"
           : "Remove: sign it out and delete its saved login",
       tone: "danger",
@@ -644,8 +661,8 @@ function AccountCard({
             {
               key: "more",
               icon: "Ellipsis",
-              label: moreActions ? "Fewer actions" : "More actions",
-              tooltip: moreActions ? "Hide the other actions" : "More actions for this account",
+              label: moreActions ? t("Fewer actions") : t("More actions"),
+              tooltip: moreActions ? t("Hide the other actions") : t("More actions for this account"),
               onPress: () => setMoreActions((open) => !open),
             },
             "end",
@@ -685,8 +702,8 @@ function AccountCard({
       {moreRow}
 
       <View style={[{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }, faded]}>
-        {account.isDefault ? <Badge theme={theme} label="Default" tone="accent" /> : null}
-        {disabled ? <Badge theme={theme} label="Disabled" /> : null}
+        {account.isDefault ? <Badge theme={theme} label={t("Default")} tone="accent" /> : null}
+        {disabled ? <Badge theme={theme} label={t("Disabled")} /> : null}
         {plan ? <Badge theme={theme} label={plan} /> : null}
         {azure ? (
           <Badge theme={theme} label="Azure · API" />
@@ -695,11 +712,11 @@ function AccountCard({
         ) : api ? (
           <Badge theme={theme} label="API" />
         ) : null}
-        {account.kind === "main" ? <Badge theme={theme} label="CLI login" /> : null}
-        {account.status === "limited" ? <Badge theme={theme} label="Limit reached" tone="danger" /> : null}
-        {account.status === "signed_out" ? <Badge theme={theme} label="Signed out" tone="warning" /> : null}
-        {account.pace?.gated ? <Badge theme={theme} label="Held back" tone="warning" /> : null}
-        {fastUntil ? <Badge theme={theme} label={`Fast until ${fastUntil}`} tone="accent" /> : null}
+        {account.kind === "main" ? <Badge theme={theme} label={t("CLI login")} /> : null}
+        {account.status === "limited" ? <Badge theme={theme} label={t("Limit reached")} tone="danger" /> : null}
+        {account.status === "signed_out" ? <Badge theme={theme} label={t("Signed out")} tone="warning" /> : null}
+        {account.pace?.gated ? <Badge theme={theme} label={t("Held back")} tone="warning" /> : null}
+        {fastUntil ? <Badge theme={theme} label={t("Fast until {date}", { date: fastUntil })} tone="accent" /> : null}
         {resets && !signedOut ? <Badge theme={theme} label={resetBadge(resets)} tone="accent" /> : null}
       </View>
 
@@ -778,7 +795,7 @@ function AccountCard({
             {fableResets > 0 && !resets?.blockedReason ? " · Use in Claude Settings → Usage" : ""}
           </Text>
         ) : !signedOut && account.usage?.checkResetsInClaude && !resets?.blockedReason ? (
-          <Text style={text.small}>Check for banked Fable resets in Claude under Settings → Usage.</Text>
+          <Text style={text.small}>{t("Check for banked Fable resets in Claude under Settings → Usage.")}</Text>
         ) : null}
         {!signedOut && resets?.blockedReason ? <Text style={text.small}>{resets.blockedReason}</Text> : null}
       </View>
@@ -809,8 +826,8 @@ function AccountCard({
                 theme={theme}
                 size="small"
                 icon="CirclePlay"
-                label="Enable"
-                tooltip="Use this account again once it's signed in"
+                label={t("Enable")}
+                tooltip={t("Use this account again once it's signed in")}
                 tooltipAlign="end"
                 busy={busy === "toggle"}
                 onPress={() => void toggle()}
@@ -821,8 +838,8 @@ function AccountCard({
               size="small"
               tone="primary"
               icon={api ? "KeyRound" : "LogIn"}
-              label={bedrock ? "Fix settings" : api ? "Fix key" : "Sign in"}
-              tooltip={bedrock ? "Fix this account's AWS credentials, region or models" : api ? "Enter a working key for this account" : "Sign this account in again"}
+              label={bedrock ? t("Fix settings") : api ? t("Fix key") : t("Sign in")}
+              tooltip={bedrock ? t("Fix this account's AWS credentials, region or models") : api ? t("Enter a working key for this account") : t("Sign this account in again")}
               tooltipAlign="end"
               onPress={azure ? () => setEditingAzure(true) : bedrock ? () => setEditingBedrock(true) : api ? () => setEditingApi(true) : onSignIn}
             />
@@ -833,8 +850,8 @@ function AccountCard({
             size="small"
             tone="primary"
             icon="CirclePlay"
-            label="Enable"
-            tooltip="Use this account again; its agents move back to it"
+            label={t("Enable")}
+            tooltip={t("Use this account again; its agents move back to it")}
             tooltipAlign="end"
             busy={busy === "toggle"}
             onPress={() => void toggle()}
@@ -845,16 +862,16 @@ function AccountCard({
             size="small"
             tone={account.status === "limited" ? "primary" : "secondary"}
             icon="TimerReset"
-            label="Use reset"
-            accessibilityLabel="Use a banked reset"
-            tooltip="Spend a banked reset to refill this account's limits now"
+            label={t("Use reset")}
+            accessibilityLabel={t("Use a banked reset")}
+            tooltip={t("Spend a banked reset to refill this account's limits now")}
             tooltipAlign="end"
             disabled={!resets.usableNow}
             onPress={() => setConfirmReset(true)}
           />
         ) : null}
       </View>
-      <Modal title="Use a banked reset?" open={confirmReset} onOpenChange={setConfirmReset}>
+      <Modal title={t("Use a banked reset?")} open={confirmReset} onOpenChange={setConfirmReset}>
         <Modal.Content>
           <ResetConfirm
             theme={theme}
@@ -901,13 +918,13 @@ function AccountCard({
               : `${account.label}'s sessions folder becomes Claude Code's default, ~/.claude/sessions, so its running sessions and those of the CLI and every account using that folder see each other. What its own folder holds is copied there first, without overwriting anything, and the folder is kept beside it as sessions.bak-<time>.`}
           </Text>
           <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-            <Button theme={theme} label="Cancel" tooltip="Leave the sessions folder as it is" tooltipAlign="end" onPress={() => setConfirmSessions(false)} />
+            <Button theme={theme} label={t("Cancel")} tooltip={t("Leave the sessions folder as it is")} tooltipAlign="end" onPress={() => setConfirmSessions(false)} />
             <Button
               theme={theme}
               tone="primary"
               icon={account.sessionsShared ? "Unlink" : "Link"}
-              label={account.sessionsShared ? "Use its own folder" : "Use the default folder"}
-              tooltip={account.sessionsShared ? "Give this account an empty sessions folder of its own" : "Switch this account to ~/.claude/sessions"}
+              label={account.sessionsShared ? t("Use its own folder") : t("Use the default folder")}
+              tooltip={account.sessionsShared ? t("Give this account an empty sessions folder of its own") : t("Switch this account to ~/.claude/sessions")}
               tooltipAlign="end"
               busy={busy === "sessions"}
               onPress={() => void shareSessions()}
@@ -923,7 +940,7 @@ function AccountCard({
           {offersSignOut(account) ? (
             <SettingsCard>
               <SettingsSwitch
-                label="Also sign it out"
+                label={t("Also sign it out")}
                 hint="Off, it stays signed in, so its terminal script still works and it can be added back. On, it's signed out on this machine once no agent runs on it. Its folder stays either way."
                 value={signOut}
                 disabled={busy === "remove"}
@@ -932,12 +949,12 @@ function AccountCard({
             </SettingsCard>
           ) : null}
           <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-            <Button theme={theme} label="Cancel" tooltip="Keep this account" tooltipAlign="end" onPress={() => setConfirmRemove(false)} />
+            <Button theme={theme} label={t("Cancel")} tooltip={t("Keep this account")} tooltipAlign="end" onPress={() => setConfirmRemove(false)} />
             <Button
               theme={theme}
               tone="danger"
               icon="Trash2"
-              label="Remove"
+              label={t("Remove")}
               tooltip={removeText(account, signOut).tooltip}
               tooltipAlign="end"
               busy={busy === "remove"}
@@ -961,6 +978,7 @@ function RenameModal({
   store: ZeroSubStore;
   onClose(): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const toast = useToast();
   const [label, setLabel] = useState(account.label);
@@ -993,27 +1011,27 @@ function RenameModal({
     [theme],
   );
   return (
-    <Modal title="Rename account" open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={t("Rename account")} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Modal.Content>
-        <Text style={text.muted}>A short name you'll recognise in the composer, like "Work" or "Personal".</Text>
+        <Text style={text.muted}>{t("A short name you'll recognise in the composer, like \"Work\" or \"Personal\".")}</Text>
         <TextInput
           value={label}
           onChangeText={setLabel}
           autoFocus
           maxLength={40}
-          placeholder="Account name"
+          placeholder={t("Account name")}
           placeholderTextColor={theme.colors.foregroundMuted}
           onSubmitEditing={() => void save()}
           style={inputStyle}
-          accessibilityLabel="Account name"
+          accessibilityLabel={t("Account name")}
         />
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-          <Button theme={theme} label="Cancel" tooltip="Keep the current name" tooltipAlign="end" onPress={onClose} />
+          <Button theme={theme} label={t("Cancel")} tooltip={t("Keep the current name")} tooltipAlign="end" onPress={onClose} />
           <Button
             theme={theme}
             tone="primary"
-            label="Save"
-            tooltip="Save the new name"
+            label={t("Save")}
+            tooltip={t("Save the new name")}
             tooltipAlign="end"
             busy={saving}
             disabled={!label.trim()}
@@ -1046,11 +1064,12 @@ function Avatar({ theme, label }: { theme: Theme; label: string }) {
 }
 
 function AutomationSettings({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const t = useTranslator();
   const settings = useSettings(preferences);
   const text = useText(theme);
   if (settings.status === "loading") return null;
   if (settings.status !== "ready") {
-    return <Text style={text.danger}>Preferences unavailable: {settings.error}</Text>;
+    return <Text style={text.danger}>{t("Preferences unavailable: {error}", { error: settings.error })}</Text>;
   }
   const save = (patch: Partial<typeof settings.values>) =>
     void settings.save({ ...settings.values, ...patch }, settings.revision);
@@ -1059,76 +1078,75 @@ function AutomationSettings({ theme, compact }: { theme: Theme; compact: boolean
     <View style={{ gap: compact ? 20 : 28 }}>
       <View style={{ gap: 10 }}>
         <Text style={text.heading} accessibilityRole="header">
-          Automatic switching
-        </Text>
+          {t("Automatic switching")}</Text>
         <SettingsCard>
           <SettingsSwitch
-            label="Switch accounts when one hits its limit"
-            hint="Agents move to the account with the most room left."
+            label={t("Switch accounts when one hits its limit")}
+            hint={t("Agents move to the account with the most room left.")}
             value={settings.values.autoSwitch}
             disabled={settings.saving}
             onValueChange={(autoSwitch) => save({ autoSwitch })}
           />
           <SettingsSwitch
-            label="Keep going after a switch"
-            hint="Sends a short follow-up so the interrupted task continues, also after you use a banked reset. Off, a ChatGPT task that hits its limit stays where it stopped."
+            label={t("Keep going after a switch")}
+            hint={t("Sends a short follow-up so the interrupted task continues, also after you use a banked reset. Off, a ChatGPT task that hits its limit stays where it stopped.")}
             value={settings.values.autoContinue}
             disabled={settings.saving}
             onValueChange={(autoContinue) => save({ autoContinue })}
           />
           <SettingsSwitch
-            label="Spread new agents across accounts"
-            hint="New ChatGPT agents prefer a weekly reset within one day when both limits have at least 20% left. Otherwise, new agents use the account with the most room."
+            label={t("Spread new agents across accounts")}
+            hint={t("New ChatGPT agents prefer a weekly reset within one day when both limits have at least 20% left. Otherwise, new agents use the account with the most room.")}
             value={settings.values.balanceNewAgents}
             disabled={settings.saving}
             onValueChange={(balanceNewAgents) => save({ balanceNewAgents })}
           />
           <SettingsSwitch
-            label="Move open agents when the default changes"
-            hint="Off: open agents stay on the account they're using, even after they reopen. New agents, and agents that aren't open at the time, use the new default."
+            label={t("Move open agents when the default changes")}
+            hint={t("Off: open agents stay on the account they're using, even after they reopen. New agents, and agents that aren't open at the time, use the new default.")}
             value={settings.values.moveAgentsOnDefaultChange}
             disabled={settings.saving}
             onValueChange={(moveAgentsOnDefaultChange) => save({ moveAgentsOnDefaultChange })}
           />
           <SettingsSwitch
-            label="Share MCP sign-ins between Claude accounts"
-            hint="Off unless you turn it on. MCP servers you sign in to on one Claude account (Linear, Notion, …) work on the others too: each server's newest sign-in is copied between them every 30 seconds. Each account keeps its own Claude sign-in. Not on macOS. Turned off, nothing more is copied, and sign-ins already copied stay."
+            label={t("Share MCP sign-ins between Claude accounts")}
+            hint={t("Off unless you turn it on. MCP servers you sign in to on one Claude account (Linear, Notion, …) work on the others too: each server's newest sign-in is copied between them every 30 seconds. Each account keeps its own Claude sign-in. Not on macOS. Turned off, nothing more is copied, and sign-ins already copied stay.")}
             value={settings.values.shareMcpSignIns}
             disabled={settings.saving}
             onValueChange={(shareMcpSignIns) => save({ shareMcpSignIns })}
           />
           <SettingsSwitch
-            label="Use banked resets when every account is out"
-            hint="Spends one of the account's banked resets instead of stopping. Resets are scarce, so this is off unless you turn it on."
+            label={t("Use banked resets when every account is out")}
+            hint={t("Spends one of the account's banked resets instead of stopping. Resets are scarce, so this is off unless you turn it on.")}
             value={settings.values.autoRedeem}
             disabled={settings.saving || !settings.values.autoSwitch}
             onValueChange={(autoRedeem) => save({ autoRedeem })}
           />
           <SettingsSwitch
-            label="Use ChatGPT credits when a limit is reached"
-            hint="A ChatGPT account at its limit stays in use while it has credits, so new agents may spend paid credits even while another account still has room."
+            label={t("Use ChatGPT credits when a limit is reached")}
+            hint={t("A ChatGPT account at its limit stays in use while it has credits, so new agents may spend paid credits even while another account still has room.")}
             value={settings.values.useCredits}
             disabled={settings.saving}
             onValueChange={(useCredits) => save({ useCredits })}
           />
           <SettingsSwitch
-            label="Use paid API accounts when every subscription is out"
-            hint="Off unless you turn it on. When every subscription account of a provider is at its limit, signed out or disabled, agents may move to an Azure OpenAI account (ChatGPT), or an AWS Bedrock account or a Claude API key or token on Anthropic's own API (Claude), billed per use (after a banked reset, if those are used automatically), and Claude agents move back once a subscription has room. Off, those are used only as the default or when you pick one for an agent. Pi accounts never stand in."
+            label={t("Use paid API accounts when every subscription is out")}
+            hint={t("Off unless you turn it on. When every subscription account of a provider is at its limit, signed out or disabled, agents may move to an Azure OpenAI account (ChatGPT), or an AWS Bedrock account or a Claude API key or token on Anthropic's own API (Claude), billed per use (after a banked reset, if those are used automatically), and Claude agents move back once a subscription has room. Off, those are used only as the default or when you pick one for an agent. Pi accounts never stand in.")}
             value={settings.values.paidApiFallback}
             disabled={settings.saving}
             onValueChange={(paidApiFallback) => save({ paidApiFallback })}
           />
           <SettingsSwitch
-            label="When every account is out, fork the chat to the other provider"
-            hint="A stopped Claude chat carries on in a new ChatGPT or OpenCode agent (pick the destination below) with the conversation so far. ChatGPT gets a mode no looser than this agent's. OpenCode gets Plan or Build under the host's own permission policy, which can allow more than Claude does. The original stays as it was."
+            label={t("When every account is out, fork the chat to the other provider")}
+            hint={t("A stopped Claude chat carries on in a new ChatGPT or OpenCode agent (pick the destination below) with the conversation so far. ChatGPT gets a mode no looser than this agent's. OpenCode gets Plan or Build under the host's own permission policy, which can allow more than Claude does. The original stays as it was.")}
             value={settings.values.forkOtherProvider}
             disabled={settings.saving || !settings.values.autoSwitch}
             onValueChange={(forkOtherProvider) => save({ forkOtherProvider })}
           />
-          <ForkDestinationRows values={settings.values} saving={settings.saving} onSave={save} />
+          {providerVisible(settings.values.display, "opencode") ? <ForkDestinationRows values={settings.values} saving={settings.saving} onSave={save} /> : null}
           <SettingsSwitch
-            label="Keep a Codex chat in the same conversation"
-            hint="Off unless you turn it on. Two ChatGPT accounts in one workspace reload this agent on the other account instead of opening a new tab. A different workspace, an email-only account, or a workspace that is out of credits still opens a new tab. If the first turn cannot resume the thread, this agent goes back and the new tab opens."
+            label={t("Keep a Codex chat in the same conversation")}
+            hint={t("Off unless you turn it on. Two ChatGPT accounts in one workspace reload this agent on the other account instead of opening a new tab. A different workspace, an email-only account, or a workspace that is out of credits still opens a new tab. If the first turn cannot resume the thread, this agent goes back and the new tab opens.")}
             value={settings.values.codexSameConversation}
             disabled={settings.saving || !settings.values.autoSwitch}
             onValueChange={(codexSameConversation) => save({ codexSameConversation })}
@@ -1137,20 +1155,18 @@ function AutomationSettings({ theme, compact }: { theme: Theme; compact: boolean
       </View>
       <View style={{ gap: 10 }}>
         <Text style={text.heading} accessibilityRole="header">
-          Composer
-        </Text>
+          {t("Composer")}</Text>
         <SettingsCard>
           <ComposerPillRows values={settings.values} saving={settings.saving} onSave={save} />
         </SettingsCard>
       </View>
-      <View style={{ gap: 10 }}>
+      {providerVisible(settings.values.display, "opencode") ? <View style={{ gap: 10 }}>
         <Text style={text.heading} accessibilityRole="header">
-          Continue on OpenCode
-        </Text>
+          {t("Continue on OpenCode")}</Text>
         <SettingsCard>
           <OpenCodeForkRows values={settings.values} saving={settings.saving} onSave={save} />
         </SettingsCard>
-      </View>
+      </View> : null}
       {settings.saveError ? <Text style={text.danger}>{settings.saveError}</Text> : null}
     </View>
   );

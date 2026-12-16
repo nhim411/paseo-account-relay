@@ -31,7 +31,7 @@ afterEach(() => {
   keychain = { code: 44, stdout: "" };
 });
 
-const HOME = "/Users/ada/.paseo/zerosub/homes/claude-aaaaaaaaaaaa";
+const HOME = "/Users/ada/.paseo/paseo-account-relay/homes/claude-aaaaaaaaaaaa";
 
 describe("whether a Claude account is signed out", () => {
   it("is when Claude Code says so and its keychain entry is gone", async () => {

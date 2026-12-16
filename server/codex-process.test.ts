@@ -75,6 +75,22 @@ describe("Codex app-server process handling", () => {
     spawn.mockReset();
   });
 
+  it("reports a rejected refresh without passing through the provider's raw response", async () => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    const seen = serve(child, (request) => {
+      if (request.method === "initialize") reply(child, request.id, {});
+      else if (request.method === "account/read") reply(child, request.id, ACCOUNT);
+      else if (request.method === "account/rateLimits/read") {
+        replyError(child, request.id, "refresh_token_reused: diagnostic-marker");
+      }
+    });
+    const usage = await new CodexAdapter().usage(null);
+    expect(seen.find((request) => request.method === "account/read")?.params).toEqual({ refreshToken: false });
+    expect(usage).toMatchObject({ refreshRejected: true, windows: [] });
+    expect(usage.error).not.toContain("diagnostic-marker");
+  });
+
   it("an oversized notification doesn't break a read", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const child = childProcess();
@@ -184,7 +200,7 @@ describe("Codex app-server process handling", () => {
     });
     healthy(next);
     const adapter = new CodexAdapter();
-    await expect(adapter.identity(null)).rejects.toThrow("rateLimits exploded");
+    await expect(adapter.identity(null)).rejects.toThrow("Codex could not read account status.");
     const identity = await adapter.identity(null);
     expect(identity).toMatchObject({ signedIn: true, email: "Ada@Example.com", identity: "chatgpt|acc-1|ada@example.com" });
     expect(spawn).toHaveBeenCalledTimes(2);

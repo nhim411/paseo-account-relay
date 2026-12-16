@@ -44,7 +44,15 @@ const CODEX_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
 const CLAUDE_SIGNED_OUT =
   /^(?:Not logged in\s*·|Invalid API key\s*·|OAuth token (?:has expired|has been revoked)|Failed to authenticate(?:\. API Error: 401|: OAuth session expired))/i;
 const CODEX_SIGNED_OUT =
-  /refresh token was already used|please log out and sign in again|access token could not be refreshed|refresh_token_reused|refresh_token_expired/i;
+  /please log out and sign in again|access token could not be refreshed/i;
+const CODEX_REFRESH_REJECTED =
+  /\brefresh_token_(?:reused|expired|invalidated|revoked)\b|\brefresh token (?:was already used|has expired|was revoked)\b/i;
+
+export const CODEX_RECONNECT = "Codex refresh token was revoked or is no longer usable. Sign in again.";
+
+export function codexRefreshRejected(message: string): boolean {
+  return CODEX_REFRESH_REJECTED.test(message);
+}
 
 /**
  * Anthropic refusing the key a Pi account sends (`401 {"type":"error","error":{"type":"authentication_error",
@@ -144,7 +152,10 @@ export function detectPiSignOut(event: TurnEvent): string | null {
 }
 
 export function detectCodexSignOut(event: TurnEvent): string | null {
-  for (const text of notices(event, false)) if (CODEX_SIGNED_OUT.test(text)) return firstLine(text);
+  for (const text of notices(event, false)) {
+    if (codexRefreshRejected(text)) return CODEX_RECONNECT;
+    if (CODEX_SIGNED_OUT.test(text)) return firstLine(text);
+  }
   return null;
 }
 

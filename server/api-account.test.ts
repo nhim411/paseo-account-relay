@@ -19,16 +19,16 @@ let previousLaunchers: string | undefined;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-api-"));
   previousHome = process.env.PASEO_HOME;
-  previousLaunchers = process.env.ZEROSUB_LAUNCHER_DIR;
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "launchers");
+  previousLaunchers = process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "launchers");
   process.env.PASEO_HOME = root;
 });
 
 afterEach(async () => {
   if (previousHome === undefined) delete process.env.PASEO_HOME;
   else process.env.PASEO_HOME = previousHome;
-  if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
-  else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
+  if (previousLaunchers === undefined) delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  else process.env.ACCOUNT_RELAY_LAUNCHER_DIR = previousLaunchers;
   // Retried: a write the test set off in the background can still be landing in it.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -101,7 +101,7 @@ describe("adding an API account", () => {
       proxy: "http://127.0.0.1:7890",
       disableTelemetry: true,
     });
-    const home = join(root, "zerosub", "homes", id);
+    const home = join(root, "paseo-account-relay", "homes", id);
     expect(calls).toEqual([
       `proxy ${home} http://127.0.0.1:7890`,
       `api ${home} ${JSON.stringify({ ...OFF, disableTelemetry: true, keyKind: "auth_token", key: KEY, baseUrl: "https://gw.example.com" })}`,
@@ -143,7 +143,7 @@ describe("adding an API account", () => {
     const { service, store, failApi } = await setUp();
     failApi.now = true;
     await expect(service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY })).rejects.toThrow(/Try again/);
-    expect(await readdir(join(root, "zerosub", "homes")).catch(() => [])).toEqual([]);
+    expect(await readdir(join(root, "paseo-account-relay", "homes")).catch(() => [])).toEqual([]);
     expect((await store.read()).accounts.filter((entry) => entry.auth === "api")).toEqual([]);
     expect((await store.read()).cleanup).toEqual({});
   });
@@ -153,7 +153,7 @@ describe("an API account that can't be stored", () => {
   it("stays on the cleanup list when its half-made home can't be deleted, so the key isn't left behind for good", async () => {
     const { service, store, failApi } = await setUp();
     failApi.now = true;
-    const homes = join(root, "zerosub", "homes");
+    const homes = join(root, "paseo-account-relay", "homes");
     await mkdir(homes, { recursive: true });
     // The home is made with the key in it, then its folder can't be deleted (homes/ read-only), then storing fails.
     failApi.before = async (home) => {
@@ -198,7 +198,7 @@ describe("an API account", () => {
     // Saving without a key keeps it, and tries the account again.
     await service.updateApiAccount(first, { keyKind: "api_key", baseUrl: "https://a.example.com", disableNonessentialTraffic: true });
     expect(calls).toEqual([
-      `api ${join(root, "zerosub", "homes", first)} ${JSON.stringify({ ...OFF, disableNonessentialTraffic: true, keyKind: "api_key", key: null, baseUrl: "https://a.example.com" })}`,
+      `api ${join(root, "paseo-account-relay", "homes", first)} ${JSON.stringify({ ...OFF, disableNonessentialTraffic: true, keyKind: "api_key", key: null, baseUrl: "https://a.example.com" })}`,
     ]);
     expect((await store.read()).accounts.find((entry) => entry.id === first)?.signedIn).toBe(true);
     // Once the first one has a new key, the second may take its old one there.
@@ -217,9 +217,9 @@ describe("an API account", () => {
     });
     await service.start();
     try {
-      const otherHome = join(root, "zerosub", "homes", other);
+      const otherHome = join(root, "paseo-account-relay", "homes", other);
       await vi.waitFor(() => expect(calls).toContain(`identity ${otherHome}`));
-      expect(calls).not.toContain(`identity ${join(root, "zerosub", "homes", id)}`);
+      expect(calls).not.toContain(`identity ${join(root, "paseo-account-relay", "homes", id)}`);
       expect((await store.read()).accounts.find((entry) => entry.id === id)?.signedIn).toBe(false);
     } finally {
       await service.stop();
@@ -236,7 +236,7 @@ describe("an API account", () => {
         autoLabel: false,
         kind: "managed",
         auth: "subscription",
-        home: join(root, "zerosub", "homes", "claude-sub"),
+        home: join(root, "paseo-account-relay", "homes", "claude-sub"),
         email: null,
         plan: null,
         organization: null,

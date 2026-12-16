@@ -19,13 +19,13 @@ let root: string;
 const saved: Record<string, string | undefined> = {};
 /** The services a test started, whose moves run on after it unless they're waited for. */
 const started: Service[] = [];
-const VARIABLES = ["PASEO_HOME", "ZEROSUB_LAUNCHER_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME"];
+const VARIABLES = ["PASEO_HOME", "ACCOUNT_RELAY_LAUNCHER_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME"];
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-placement-"));
   for (const key of VARIABLES) saved[key] = process.env[key];
   process.env.PASEO_HOME = root;
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "claude-config");
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "claude-config");
   process.env.CLAUDE_CONFIG_DIR = join(root, "main");
   delete process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;
   process.env.CODEX_HOME = join(root, "codex");
@@ -47,7 +47,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const homes = () => join(root, "zerosub", "homes");
+const homes = () => join(root, "paseo-account-relay", "homes");
 const kept = () => join(root, "claude-config");
 
 interface Fake {
@@ -628,7 +628,7 @@ describe("changing where accounts are kept", () => {
     await writeFile(join(root, "a-file"), "");
     await expect(chooseHomesDir("accounts", accounts)).rejects.toThrow("Enter a full path");
     await expect(chooseHomesDir("~", accounts)).rejects.toThrow("not ~ itself");
-    await expect(chooseHomesDir(join(root, "zerosub", "x"), accounts)).rejects.toThrow("inside ZeroSub's own folder");
+    await expect(chooseHomesDir(join(root, "paseo-account-relay", "x"), accounts)).rejects.toThrow("inside ZeroSub's own folder");
     await expect(chooseHomesDir(join(root, "main", "accounts"), accounts)).rejects.toThrow("a CLI's own folder");
     await expect(chooseHomesDir(join(kept(), "claude-work", "x"), accounts)).rejects.toThrow("inside the folder of Work");
     await expect(chooseHomesDir(join(root, "a-file"), accounts)).rejects.toThrow("is a file");
@@ -863,7 +863,7 @@ describe("adding a folder that's already signed in", () => {
     expect(await refusal(work)).toContain("is already added, as Work");
     expect(await refusal(join(work, "projects"))).toContain("inside the folder of Work");
     expect(await refusal(kept())).toContain("holds the folder of Work");
-    expect(await refusal(join(root, "zerosub"))).toContain("ZeroSub's own folder");
+    expect(await refusal(join(root, "paseo-account-relay"))).toContain("ZeroSub's own folder");
     expect(await refusal(homes())).toContain("ZeroSub's own folder");
     expect(await refusal("~")).toContain("isn't a Claude Code folder");
     // Not a folder Claude Code was started with: it isn't even asked, so it writes nothing there.

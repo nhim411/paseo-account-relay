@@ -18,7 +18,7 @@ const KEY_ID = "AKIAIOSFODNN7EXAMPLE";
 const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 const OPUS = "global.anthropic.claude-opus-example-v1:0";
 const SESSION = "4b7c2a10-1d2e-4f3a-9b8c-7d6e5f4a3b2c";
-const ENV_KEYS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "PASEO_HOME", "CLAUDE_CONFIG_DIR", "AWS_REGION", "AWS_DEFAULT_REGION", "ZEROSUB_LAUNCHER_DIR"] as const;
+const ENV_KEYS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "PASEO_HOME", "CLAUDE_CONFIG_DIR", "AWS_REGION", "AWS_DEFAULT_REGION", "ACCOUNT_RELAY_LAUNCHER_DIR"] as const;
 
 let root: string;
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
@@ -32,7 +32,7 @@ beforeEach(async () => {
   }
   process.env.PASEO_HOME = join(root, "paseo");
   process.env.CLAUDE_CONFIG_DIR = join(root, "claude");
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "scripts");
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "scripts");
   await mkdir(process.env.CLAUDE_CONFIG_DIR, { recursive: true });
   await writeFile(join(process.env.CLAUDE_CONFIG_DIR, "settings.json"), JSON.stringify({ apiKeyHelper: "~/bin/key", env: { ANTHROPIC_API_KEY: "sk-ant-main" } }));
 });
@@ -95,10 +95,10 @@ function claudeAdapter(): ClaudeAdapter {
 }
 
 function setUp(aws: BedrockHost = fakeAws(), claude: FamilyAdapter = claudeAdapter()) {
-  const store = new StateStore(join(root, "paseo", "zerosub", "state.json"));
+  const store = new StateStore(join(root, "paseo", "paseo-account-relay", "state.json"));
   const families = { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver;
   const reopener = { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener;
-  const apiUsage = new ApiUsageStore(join(root, "paseo", "zerosub", "api-usage.json"));
+  const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-account-relay", "api-usage.json"));
   const service = new Service({ claude, codex: { ...absentPi(), family: "codex" } as FamilyAdapter, pi: absentPi() }, store, families, reopener, apiUsage, aws);
   service.signOutRecheckMs = 0;
   services.push(service);
@@ -131,7 +131,7 @@ describe("AWS Bedrock accounts in the service", () => {
     expect(aws.checked).toEqual([{ region: "eu-central-1", source: "keys" }]);
     const account = findAccount(await store.read(), accountId)!;
     expect(account).toMatchObject({ family: "claude", auth: "api", provider: "bedrock", plan: "AWS Bedrock", kind: "managed" });
-    const registry = await readFile(join(root, "paseo", "zerosub", "state.json"), "utf8");
+    const registry = await readFile(join(root, "paseo", "paseo-account-relay", "state.json"), "utf8");
     expect(registry).not.toContain(SECRET);
     expect(registry).not.toContain(KEY_ID);
 
@@ -368,7 +368,7 @@ describe("a Bedrock account's home (#69)", () => {
     const { service, store } = setUp(fakeAws(), claude);
     const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET });
     const home = findAccount(await store.read(), accountId)!.home!;
-    expect(dirname(home)).toBe(join(root, "paseo", "zerosub", "homes"));
+    expect(dirname(home)).toBe(join(root, "paseo", "paseo-account-relay", "homes"));
     await service.placeHomes();
     expect(findAccount(await store.read(), accountId)?.home).toBe(home);
     expect((await store.read()).moves).toEqual({});

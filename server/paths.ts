@@ -9,7 +9,7 @@ export function paseoHome(): string {
 
 /** Everything ZeroSub writes lives here: its registry and the per-account credential homes. */
 export function dataDir(): string {
-  return join(paseoHome(), "zerosub");
+  return join(paseoHome(), "paseo-account-relay");
 }
 
 export function statePath(): string {
@@ -82,20 +82,20 @@ export function mainPiDir(): string {
 
 /**
  * Where each added Claude account's script goes (`claude-<account>.sh`, see server/launchers.ts):
- * `~/.claude-config`, or `ZEROSUB_LAUNCHER_DIR`.
+ * `~/.account-relay/claude`, or `ACCOUNT_RELAY_LAUNCHER_DIR`.
  */
 export function launcherDir(): string {
-  const configured = process.env.ZEROSUB_LAUNCHER_DIR?.trim();
-  return configured ? resolve(configured) : join(homedir(), ".claude-config");
+  const configured = process.env.ACCOUNT_RELAY_LAUNCHER_DIR?.trim();
+  return configured ? resolve(configured) : join(homedir(), ".account-relay", "claude");
 }
 
 /**
  * Where each added Pi account's script goes (`pi-<account>.sh`), and where added Pi accounts' homes
- * are kept unless the user picks another folder: `~/.pi-config`, or `ZEROSUB_PI_DIR`.
+ * are kept unless the user picks another folder: `~/.account-relay/pi`, or `ACCOUNT_RELAY_PI_DIR`.
  */
 export function piLauncherDir(): string {
-  const configured = process.env.ZEROSUB_PI_DIR?.trim();
-  return configured ? resolve(configured) : join(homedir(), ".pi-config");
+  const configured = process.env.ACCOUNT_RELAY_PI_DIR?.trim();
+  return configured ? resolve(configured) : join(homedir(), ".account-relay", "pi");
 }
 
 /** A path the way it's shown to the user: under `~` when it's in the home folder. */

@@ -44,6 +44,7 @@ const paseo = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useState: hooks.useState,
+  useContext: (context: { _currentValue: unknown }) => context._currentValue,
   useCallback: (callback: unknown) => callback,
   useMemo: (make: () => unknown) => make(),
   useEffect: () => undefined,
@@ -314,6 +315,20 @@ describe("the accounts screen", () => {
     expect(intro(setUp({ autoSwitch: false }).surface())).toContain("turn on automatic switching below.");
   });
 
+  it("presents Vietnamese account controls and shows optional providers only when selected", () => {
+    const accounts = [account("work"), account("pi-work", { family: "pi" })];
+    const primary = setUp({ accounts, display: { language: "vi", visibleProviders: [] } }).surface();
+    expect(textOf(primary)).toContain("Tài khoản đăng ký");
+    expect(find(primary, (element) => element.type === "Button" && element.props.label === "Nhập hồ sơ")).toBeDefined();
+    const visibleFamilies = (tree: Element) => [...elements(tree)]
+      .filter((element) => typeof element.type === "function" && element.type.name === "FamilySection")
+      .map((element) => element.props.family);
+    expect(visibleFamilies(primary)).toEqual(["claude", "codex"]);
+    const withPi = setUp({ accounts, display: { language: "en", visibleProviders: ["pi"] } }).surface();
+    expect(textOf(withPi)).toContain("Subscription accounts");
+    expect(visibleFamilies(withPi)).toEqual(["claude", "codex", "pi"]);
+  });
+
   it("says above Pi's accounts what a proxy on them reaches, and only there", () => {
     const sections = (tree: Element) => {
       const found: Element[] = [];
@@ -523,7 +538,7 @@ describe("the accounts screen", () => {
     it("names the folder under the Claude accounts, and only there", () => {
       const { hint } = open({ dir: "~/.claude-config", isDefault: true });
       expect(textOf(hint())).toContain("~/.claude-config");
-      // Older servers don't say, and keep accounts in ZeroSub's own folder.
+      // Older servers don't say, and keep accounts in Account Relay's own folder.
       const section = find(setUp().surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
       const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
       expect([...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "HomesHint")).toBe(false);
@@ -636,7 +651,7 @@ describe("the accounts screen", () => {
     // Opened again, it starts off.
     (cardButton(render, "Remove")!.props.onPress as () => void)();
     expect(signOutSwitch(render)!.props.value).toBe(false);
-    // A folder ZeroSub deletes is always signed out: nothing to ask.
+    // A folder Account Relay deletes is always signed out: nothing to ask.
     const own = card("own");
     expect(signOutSwitch(own)).toBeUndefined();
     await (removeButton(own).props.onPress as () => Promise<void>)();

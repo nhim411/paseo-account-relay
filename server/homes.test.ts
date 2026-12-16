@@ -191,7 +191,7 @@ describe("prepareClaudeHome", () => {
   it("replaces any link in a home of ZeroSub's own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
-    const home = join(root, "zerosub", "homes", "claude-own");
+    const home = join(root, "paseo-account-relay", "homes", "claude-own");
     process.env.CLAUDE_CONFIG_DIR = main;
     process.env.PASEO_HOME = root;
     await mkdir(home, { recursive: true });
@@ -300,7 +300,7 @@ describe("prepareClaudeHome", () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
     const elsewhere = join(root, "elsewhere", "claude-work");
-    const own = join(root, "zerosub", "homes", "claude-own");
+    const own = join(root, "paseo-account-relay", "homes", "claude-own");
     process.env.CLAUDE_CONFIG_DIR = main;
     process.env.PASEO_HOME = root;
     await mkdir(join(main, "skills"), { recursive: true });
@@ -649,7 +649,7 @@ describe("removeHome", () => {
   it("deletes the home without touching what its links point at", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "zerosub", "homes", "claude-x");
+    const home = join(root, "paseo-account-relay", "homes", "claude-x");
     await mkdir(join(main, "projects"), { recursive: true });
     await writeFile(join(main, "projects", "conversation.jsonl"), "keep");
     await mkdir(home, { recursive: true });
@@ -672,17 +672,17 @@ describe("removeHome", () => {
 
   it("refuses a path that only starts with the homes directory", async () => {
     process.env.PASEO_HOME = root;
-    const outside = join(root, "zerosub", "elsewhere");
+    const outside = join(root, "paseo-account-relay", "elsewhere");
     await mkdir(outside, { recursive: true });
-    await mkdir(join(root, "zerosub", "homes", "claude-x"), { recursive: true });
-    await removeHome([join(root, "zerosub", "homes", "claude-x"), "..", "..", "elsewhere"].join(sep));
+    await mkdir(join(root, "paseo-account-relay", "homes", "claude-x"), { recursive: true });
+    await removeHome([join(root, "paseo-account-relay", "homes", "claude-x"), "..", "..", "elsewhere"].join(sep));
     expect((await lstat(outside)).isDirectory()).toBe(true);
   });
 
   it("isn't undone by a sync that was waiting for the home, once its account has gone", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "zerosub", "homes", "claude-y");
+    const home = join(root, "paseo-account-relay", "homes", "claude-y");
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(join(main, "projects"), { recursive: true });
     await prepareClaudeHome(home, true);
@@ -698,7 +698,7 @@ describe("removeHome", () => {
 
   it("leaves a Codex home alone once its account has gone", async () => {
     const main = join(root, "codex-main");
-    const home = join(root, "zerosub", "homes", "codex-y");
+    const home = join(root, "paseo-account-relay", "homes", "codex-y");
     process.env.CODEX_HOME = main;
     await mkdir(main, { recursive: true });
     await prepareCodexHome(home, true, async () => false);
@@ -932,7 +932,7 @@ describe("a home's settings.account.json marker", () => {
   it("is added to a home of ZeroSub's own left without one, keeping what Claude Code wrote there as its overrides", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "zerosub", "homes", "claude-stuck");
+    const home = join(root, "paseo-account-relay", "homes", "claude-stuck");
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(home, { recursive: true });
     await mkdir(main, { recursive: true });
@@ -1010,8 +1010,8 @@ describe("removeHome through a link", () => {
     await mkdir(real, { recursive: true });
     await writeFile(join(real, ".claude.json"), "{}");
     await symlink(join(main, "projects"), join(real, "projects"));
-    await mkdir(join(root, "zerosub", "homes"), { recursive: true });
-    const link = join(root, "zerosub", "homes", "claude-mine");
+    await mkdir(join(root, "paseo-account-relay", "homes"), { recursive: true });
+    const link = join(root, "paseo-account-relay", "homes", "claude-mine");
     await symlink(real, link);
 
     await removeHome(link);

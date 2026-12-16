@@ -15,7 +15,7 @@ import { absentPi } from "./fakes.test-support";
 // proxy on the way reads it, so ZeroSub never sends one through a proxy it wasn't typed in with.
 // The real adapter writes the account's files here; nothing is started and nothing goes out.
 
-const VARIABLES = ["PASEO_HOME", "CLAUDE_CONFIG_DIR", "ZEROSUB_LAUNCHER_DIR", "ZEROSUB_PI_DIR", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"];
+const VARIABLES = ["PASEO_HOME", "CLAUDE_CONFIG_DIR", "ACCOUNT_RELAY_LAUNCHER_DIR", "ACCOUNT_RELAY_PI_DIR", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"];
 const saved: Record<string, string | undefined> = {};
 let root: string;
 
@@ -53,8 +53,8 @@ beforeEach(async () => {
   process.env.PASEO_HOME = root;
   process.env.CLAUDE_CONFIG_DIR = join(root, "main");
   // Added Claude accounts' homes and launchers go here, never the real ~/.claude-config or ~/.pi-config.
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "launchers");
-  process.env.ZEROSUB_PI_DIR = join(root, "pi-launchers");
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "launchers");
+  process.env.ACCOUNT_RELAY_PI_DIR = join(root, "pi-launchers");
   await mkdir(join(root, "main"), { recursive: true });
 });
 
@@ -68,7 +68,7 @@ afterEach(async () => {
 
 const mainSettings = (env: Record<string, string>) => writeFile(join(root, "main", "settings.json"), JSON.stringify({ env }));
 const homes = async () => [
-  ...(await readdir(join(root, "zerosub", "homes")).catch(() => [] as string[])),
+  ...(await readdir(join(root, "paseo-account-relay", "homes")).catch(() => [] as string[])),
   ...(await readdir(join(root, "launchers")).catch(() => [] as string[])),
 ];
 const KEY = "sk-ant-api03-test-0123456789";

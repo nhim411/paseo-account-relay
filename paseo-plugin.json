@@ -1,5 +1,12 @@
 {
-  "id": "zerosub",
+  "id": "paseo-account-relay",
+  "name": "Paseo Account Relay",
+  "description": "Manage Claude and Codex accounts and move connection profiles between Paseo hosts.",
+  "translations": {
+    "vi": {
+      "description": "Quản lý tài khoản Claude và Codex, chuyển hồ sơ kết nối giữa các máy chạy Paseo."
+    }
+  },
   "requirements": {
     "paseo": ">=0.9.1"
   }

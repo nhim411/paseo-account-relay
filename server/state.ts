@@ -28,6 +28,8 @@ export const StoredAccountSchema = z.object({
   /** Stable identity used to spot the same account being added twice. */
   identity: z.string().nullable().default(null),
   signedIn: z.boolean().default(true),
+  /** An imported profile or a refused managed login needs an interactive sign-in on this host. */
+  requiresSignIn: z.literal(true).optional(),
   /** Set aside by the user for a while: stays signed in, but nothing is routed to it. */
   disabled: z.boolean().default(false),
   /** The paired login that paused this one. A manual disable has no partner. */
@@ -76,7 +78,7 @@ export const BindingSchema = z.object({
   /**
    * Keep the agent on this account even while it's at its limit (it runs on the account's extra
    * usage, say): routing doesn't swap it, and a limit doesn't move it or carry it on elsewhere. Only
-   * set by `zerosub.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
+   * set by `paseo-account-relay.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
    */
   allowLimited: z.literal(true).optional(),
 });
@@ -515,12 +517,13 @@ export function accountsOf(state: StoredState, family: Family): StoredAccount[] 
   return state.accounts.filter((account) => account.family === family);
 }
 
-/** The explicit default, else the CLI's own login, else the first account. */
+/** The explicit default, else the CLI's own login, else the first account that has a local login. */
 export function defaultAccount(state: StoredState, family: Family): StoredAccount | undefined {
   const chosen = findAccount(state, state.defaults[family]);
   if (chosen && chosen.family === family) return chosen;
   const accounts = accountsOf(state, family);
-  return accounts.find((account) => account.kind === "main") ?? accounts[0];
+  return accounts.find((account) => account.kind === "main") ??
+    accounts.find((account) => !account.requiresSignIn || account.identity !== null);
 }
 
 /** The CLI's own login for a family, if registered. */

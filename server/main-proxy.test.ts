@@ -40,7 +40,7 @@ describe("the CLI login's proxy", () => {
     await mainSettings({ FOO: "1" });
     await writeMainProxy("http://me:secret@10.0.0.1:3128");
     expect(await readMainProxy()).toEqual({ proxy: "http://me:secret@10.0.0.1:3128", file: null });
-    expect(mainProxyPath()).toBe(join(root, "paseo", "zerosub", "cli-login.json"));
+    expect(mainProxyPath()).toBe(join(root, "paseo", "paseo-account-relay", "cli-login.json"));
     expect((await stat(mainProxyPath())).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(join(root, "main", "settings.json"), "utf8"))).toEqual({ env: { FOO: "1" } });
 
@@ -129,7 +129,7 @@ describe("the CLI login's proxy", () => {
     expect(await readMainProxy()).toEqual({ proxy: now, file });
     expect(await accountProxy(null, USAGE)).toBe(now);
     // The file as it was is kept, readable only by you.
-    const backups = join(root, "paseo", "zerosub", "backups");
+    const backups = join(root, "paseo", "paseo-account-relay", "backups");
     const [copy, ...more] = (await readdir(backups)).filter((name) => name.startsWith("claude-settings-"));
     expect(more).toEqual([]);
     expect(JSON.parse(await readFile(join(backups, copy!), "utf8"))).toEqual(before);
@@ -192,7 +192,7 @@ describe("the CLI login's proxy", () => {
     } finally {
       vi.useRealTimers();
     }
-    const backups = join(root, "paseo", "zerosub", "backups");
+    const backups = join(root, "paseo", "paseo-account-relay", "backups");
     const names = (await readdir(backups)).filter((name) => name.startsWith("claude-settings-")).sort();
     expect(names).toEqual([2, 3, 4, 5, 6].map((minute) => `claude-settings-2026-10-29T01-0${minute}-00-000Z.json`));
   });

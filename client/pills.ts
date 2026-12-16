@@ -18,6 +18,8 @@ import {
 } from "../shared/format";
 import { FAMILY_LABEL, HAND_OFF, OTHER_FAMILY, type AccountView, type Family, type StateView } from "../shared/model";
 import { setAgentAccount } from "../shared/rpc";
+import { providerVisible } from "../shared/display";
+import { translator } from "./localization";
 import { accountMenu, type MenuEntry } from "./account-menu";
 import { forkPopover, openCodeForkPopover } from "./fork-confirm";
 import { resetPopover } from "./reset-confirm";
@@ -135,7 +137,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
         });
         pills.set(agent.id, { registration, face: key });
       } catch (error) {
-        console.warn("[ZeroSub] could not add account pill", error);
+        console.warn("[Account Relay] could not add account pill", error);
       }
     }
   }
@@ -178,7 +180,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
           sync();
           const next = pageInfo.hasMore ? (pageInfo.nextCursor ?? null) : null;
           void loadOlder(next, generation).catch((error: unknown) => {
-            if (!stopped) console.warn("[ZeroSub] could not list older agents", error);
+            if (!stopped) console.warn("[Account Relay] could not list older agents", error);
           });
         },
         update: (message) => {
@@ -204,7 +206,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
       return undefined;
     })
     .catch((error: unknown) => {
-      if (!stopped) console.error("[ZeroSub] agent observation failed", error);
+      if (!stopped) console.error("[Account Relay] agent observation failed", error);
     });
 
   return () => {
@@ -245,7 +247,7 @@ export function agentMenu(client: PluginClientContext, store: ZeroSubStore, agen
 function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean): Standing | null {
   if (!state.showComposerPill) return null;
   const family = state.providers[agent.provider];
-  if (!family) return null;
+  if (!family || !providerVisible(state.display, family)) return null;
   const accounts = state.accounts.filter((account) => account.family === family);
   const route = state.agents.find((entry) => entry.agentId === agent.id);
   const current =
@@ -270,7 +272,7 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean):
   // OpenCode is a harness, not an account: any Claude agent can continue there by hand, however its
   // accounts are doing and whether or not automatic forking is on, once this host has OpenCode. Even a
   // single ready account gets the pill for that entry; Codex still only shows a pill with two accounts or a way out of a limit.
-  const offerOpenCode = family === "claude" && state.openCodeAvailable;
+  const offerOpenCode = family === "claude" && state.openCodeAvailable && providerVisible(state.display, "opencode");
   if (accounts.length < 2 && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
   // Where the composer has the Account control (see composer-item.tsx), the account stays there for
   // a running agent too. The button is then only for what a control can't offer, each needing a
@@ -346,6 +348,7 @@ function menuEntries(
   agent: TrackedAgent,
   moveStarted: MoveStarted,
 ): MenuEntry[] {
+  const t = translator(state.display?.language);
   const choose = (accountId: string | null, to: string) => async () => {
     const answer = store.rpc(setAgentAccount, { agentId: agent.id, accountId });
     moveStarted({ accountId, label: to }, answer);
@@ -367,7 +370,7 @@ function menuEntries(
   const items: MenuEntry[] = accounts.map((account, index) => ({
     kind: "item",
     id: `account-${index}`,
-    title: account.id === current.id || movable || stays ? accountName(state, account, now) : `Continue on ${account.label}`,
+    title: account.id === current.id || movable || stays ? accountName(state, account, now) : t("Continue on {account}", { account: account.label }),
     detail: usageLine(account, now),
     icon: account.id === current.id ? "CircleCheck" : movable || stays ? "Circle" : "ArrowRightLeft",
     // With automatic switching on, an account at its limit would only pass the agent on (the server refuses it too).
@@ -386,7 +389,7 @@ function menuEntries(
     const entry: MenuEntry = {
       kind: "item",
       id: "use-reset",
-      title: `Use a banked reset on ${current.label} (${resets.available} left)…`,
+      title: t("Use a banked reset on {account} ({count} left)…", { account: current.label, count: resets.available }),
       icon: "TimerReset",
       behavior: { kind: "popover", Content: resetPopover(store, current.id, agent.id) },
     };
@@ -397,7 +400,7 @@ function menuEntries(
     wayOut.push({
       kind: "item",
       id: "fork-other",
-      title: `Continue on ${FAMILY_LABEL[other]} (new agent)…`,
+      title: t("Continue on {provider} (new agent)…", { provider: FAMILY_LABEL[other] }),
       icon: "GitFork",
       behavior: { kind: "popover", Content: forkPopover(store, agent.id, family, other) },
     });
@@ -407,7 +410,7 @@ function menuEntries(
     items.push({
       kind: "item",
       id: "fork-opencode",
-      title: "Continue on OpenCode (new agent)…",
+      title: t("Continue on OpenCode (new agent)…"),
       icon: "Bot",
       behavior: { kind: "popover", Content: openCodeForkPopover(store, agent.id) },
     });
@@ -415,7 +418,7 @@ function menuEntries(
   if (route?.selectionReason === "weekly_reset") {
     items.push({
       kind: "item", id: "selection-reason",
-      title: "Started here: weekly reset was near",
+      title: t("Started here: weekly reset was near"),
       icon: "Info", disabled: true, behavior: { kind: "action", onPress() {} },
     });
   }
@@ -432,7 +435,7 @@ function menuEntries(
     items.push({
       kind: "item",
       id: "follow-default",
-      title: fallback ? `Follow default (${fallback.label})` : "Follow default",
+      title: fallback ? t("Follow default ({account})", { account: fallback.label }) : t("Follow default"),
       icon: "Undo2",
       behavior: { kind: "action", onPress: choose(null, fallback?.label ?? "the default account") },
     });
@@ -440,7 +443,7 @@ function menuEntries(
   items.push({
     kind: "item",
     id: "manage",
-    title: "Manage accounts…",
+    title: t("Manage accounts…"),
     icon: "Users",
     behavior: {
       kind: "action",

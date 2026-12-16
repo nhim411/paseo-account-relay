@@ -21,8 +21,8 @@ const services: Service[] = [];
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-logins-"));
   previousHome = process.env.PASEO_HOME;
-  previousLaunchers = process.env.ZEROSUB_LAUNCHER_DIR;
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "launchers");
+  previousLaunchers = process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "launchers");
   process.env.PASEO_HOME = root; // the registry, its backups and the homes all land here
 });
 
@@ -33,13 +33,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
   if (previousHome === undefined) delete process.env.PASEO_HOME;
   else process.env.PASEO_HOME = previousHome;
-  if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
-  else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
+  if (previousLaunchers === undefined) delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  else process.env.ACCOUNT_RELAY_LAUNCHER_DIR = previousLaunchers;
   // Retried: a write the test set off in the background can still be landing in it.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const homes = () => join(root, "zerosub", "homes");
+const homes = () => join(root, "paseo-account-relay", "homes");
 
 interface Fake {
   mainSignedIn?: boolean;

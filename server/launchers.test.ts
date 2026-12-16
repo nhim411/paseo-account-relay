@@ -25,19 +25,19 @@ afterEach(async () => {
 });
 
 /** A home ZeroSub made, which it deletes along with its account. */
-const own = (name: string) => join(root, "zero sub", "zerosub", "homes", name);
+const own = (name: string) => join(root, "zero sub", "paseo-account-relay", "homes", name);
 
 describe("launcherDir", () => {
-  it("is ~/.claude-config unless ZEROSUB_LAUNCHER_DIR says otherwise", () => {
-    const previous = process.env.ZEROSUB_LAUNCHER_DIR;
+  it("is ~/.account-relay/claude unless ACCOUNT_RELAY_LAUNCHER_DIR says otherwise", () => {
+    const previous = process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
     try {
-      delete process.env.ZEROSUB_LAUNCHER_DIR;
-      expect(launcherDir()).toBe(join(homedir(), ".claude-config"));
-      process.env.ZEROSUB_LAUNCHER_DIR = "/tmp/scripts/";
+      delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+      expect(launcherDir()).toBe(join(homedir(), ".account-relay", "claude"));
+      process.env.ACCOUNT_RELAY_LAUNCHER_DIR = "/tmp/scripts/";
       expect(launcherDir()).toBe("/tmp/scripts");
     } finally {
-      if (previous === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
-      else process.env.ZEROSUB_LAUNCHER_DIR = previous;
+      if (previous === undefined) delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+      else process.env.ACCOUNT_RELAY_LAUNCHER_DIR = previous;
     }
   });
 });
@@ -264,7 +264,7 @@ describe("daemons sharing the directory", () => {
   }
   const first = () => join(root, "zero sub");
   const second = () => join(root, "other paseo");
-  const home = (paseo: string, id: string) => join(paseo, "zerosub", "homes", id);
+  const home = (paseo: string, id: string) => join(paseo, "paseo-account-relay", "homes", id);
 
   it("each keep their own scripts and leave the other's alone", async () => {
     const directory = join(root, "launchers");
@@ -287,16 +287,16 @@ describe("daemons sharing the directory", () => {
 });
 
 describe("piLauncherDir", () => {
-  it("is ~/.pi-config unless ZEROSUB_PI_DIR says otherwise", () => {
-    const previous = process.env.ZEROSUB_PI_DIR;
+  it("is ~/.account-relay/pi unless ACCOUNT_RELAY_PI_DIR says otherwise", () => {
+    const previous = process.env.ACCOUNT_RELAY_PI_DIR;
     try {
-      delete process.env.ZEROSUB_PI_DIR;
-      expect(piLauncherDir()).toBe(join(homedir(), ".pi-config"));
-      process.env.ZEROSUB_PI_DIR = "/tmp/scripts/";
+      delete process.env.ACCOUNT_RELAY_PI_DIR;
+      expect(piLauncherDir()).toBe(join(homedir(), ".account-relay", "pi"));
+      process.env.ACCOUNT_RELAY_PI_DIR = "/tmp/scripts/";
       expect(piLauncherDir()).toBe("/tmp/scripts");
     } finally {
-      if (previous === undefined) delete process.env.ZEROSUB_PI_DIR;
-      else process.env.ZEROSUB_PI_DIR = previous;
+      if (previous === undefined) delete process.env.ACCOUNT_RELAY_PI_DIR;
+      else process.env.ACCOUNT_RELAY_PI_DIR = previous;
     }
   });
 });

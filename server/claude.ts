@@ -83,8 +83,8 @@ const OVERRIDING_AUTH = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANT
 export class ClaudeAdapter implements FamilyAdapter {
   readonly family = "claude" as const;
   readonly portable = true;
-  /** Anthropic's usage endpoint answers 429 to rapid repeats. */
-  readonly usageSpacingMs = 90_000;
+  /** Paseo's built-in usage reader and other tools can share Anthropic's usage rate limit. */
+  readonly usageSpacingMs = 5 * 60_000;
   private readonly renewing = new Map<string, Promise<Credentials | null>>();
   private readonly resetNotes = new Map<string, string>();
 
@@ -739,6 +739,15 @@ async function keychainSignIn(home: string | null): Promise<boolean | null> {
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return false;
   if (result.code !== 0) return null;
   return Boolean(parseCredentials(result.stdout)?.accessToken);
+}
+
+/** Checks the existing local sign-in without starting Claude or renewing its token. */
+export async function hasLocalClaudeSignIn(home: string): Promise<boolean> {
+  if (await keychainSignIn(home)) return true;
+  const file = join(home, ".credentials.json");
+  if (!(await lstat(file))?.isFile()) return false;
+  if (await claudeCliCredentialConflict(home)) return false;
+  return Boolean(parseCredentials(await readFile(file, "utf8"))?.accessToken);
 }
 
 function parseCredentials(raw: string): Credentials | null {

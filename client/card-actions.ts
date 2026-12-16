@@ -58,7 +58,7 @@ function conversationsMove(family: AccountView["family"]): boolean {
 }
 
 /**
- * Whether the Remove dialog asks about signing the account out: its folder is outside ZeroSub's own,
+ * Whether the Remove dialog asks about signing the account out: its folder is outside Account Relay's own,
  * so it stays, signed in unless the user says otherwise. A Pi account's key is in that folder.
  */
 export function offersSignOut(account: Pick<AccountView, "family" | "auth" | "externalHome">): boolean {
@@ -72,14 +72,14 @@ export function removeText(
 ): { body: string; tooltip: string } {
   const moves = conversationsMove(account.family);
   const keyed = account.family === "pi" || account.auth === "api";
-  const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside ZeroSub's own`;
+  const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Account Relay's own`;
   const signingOut = signOut && offersSignOut(account);
   const what = signingOut
-    ? `This removes the account from ZeroSub and signs it out on this machine once no agent runs on it. ${folder}, so its files${
+    ? `This removes the account from Account Relay and signs it out on this machine once no agent runs on it. ${folder}, so its files${
         account.launcher ? ` and its terminal script ${account.launcher}` : ""
       } stay.`
     : account.externalHome
-    ? `This only removes the account from ZeroSub. ${folder}, so its sign-in${
+    ? `This only removes the account from Account Relay. ${folder}, so its sign-in${
         account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
       } stay as they are, and you can add it back by hand.`
     : account.bedrock
@@ -93,9 +93,9 @@ export function removeText(
     ? "Agents using it move to the default account; their conversations are kept."
     : `New agents use the default account. Existing ${FAMILY_LABEL[account.family]} conversations on it can't move, so start new agents for them.`;
   const action = signingOut
-    ? "Remove it from ZeroSub and sign it out"
+    ? "Remove it from Account Relay and sign it out"
     : account.externalHome
-      ? "Remove it from ZeroSub only"
+      ? "Remove it from Account Relay only"
       : account.bedrock
         ? "Delete its AWS settings"
         : keyed

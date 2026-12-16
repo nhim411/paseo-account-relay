@@ -4,3 +4,16 @@ node_modules/
 *.tgz
 coverage/
 .context/
+.env
+.env.*
+!.env.example
+.claude/
+.codex/
+.paseo/
+.account-relay/
+.credentials.json
+auth.json
+state.json
+usage.json
+*.pem
+*.key

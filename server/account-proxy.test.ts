@@ -16,16 +16,16 @@ let previousLaunchers: string | undefined;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-proxy-"));
   previousHome = process.env.PASEO_HOME;
-  previousLaunchers = process.env.ZEROSUB_LAUNCHER_DIR;
-  process.env.ZEROSUB_LAUNCHER_DIR = join(root, "launchers");
+  previousLaunchers = process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(root, "launchers");
   process.env.PASEO_HOME = root;
 });
 
 afterEach(async () => {
   if (previousHome === undefined) delete process.env.PASEO_HOME;
   else process.env.PASEO_HOME = previousHome;
-  if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
-  else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
+  if (previousLaunchers === undefined) delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  else process.env.ACCOUNT_RELAY_LAUNCHER_DIR = previousLaunchers;
   // Retried: a write the test set off in the background can still be landing in it.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -82,7 +82,7 @@ async function setUp(state: Partial<StoredState> = {}) {
 }
 
 function managed(id: string, label: string) {
-  return { id, family: "claude" as const, label, kind: "managed" as const, home: join(root, "zerosub", "homes", id), createdAt: "2026-10-27T00:00:00.000Z" };
+  return { id, family: "claude" as const, label, kind: "managed" as const, home: join(root, "paseo-account-relay", "homes", id), createdAt: "2026-10-27T00:00:00.000Z" };
 }
 
 describe("a new account's proxy", () => {
@@ -90,7 +90,7 @@ describe("a new account's proxy", () => {
     const { service, calls } = await setUp();
     const login = await service.startLogin("claude", "code", undefined, " http://127.0.0.1:7890/ ");
     expect(login.step).toBe("waiting");
-    const home = join(root, "zerosub", "homes", `claude-${login.id}`);
+    const home = join(root, "paseo-account-relay", "homes", `claude-${login.id}`);
     expect(calls).toEqual([`proxy ${home} http://127.0.0.1:7890`, `prepare ${home}`, `login ${home}`]);
   });
 

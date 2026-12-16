@@ -1,9 +1,12 @@
 import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { AntigravityAdapter } from "./server/antigravity";
 import { ClaudeAdapter } from "./server/claude";
 import { CodexAdapter } from "./server/codex";
 import { CursorAdapter } from "./server/cursor";
 import { GrokAdapter } from "./server/grok";
+import { paseoHome } from "./server/paths";
 import { PiAdapter } from "./server/pi";
 import { Service, describe } from "./server/service";
 import { preferences } from "./shared/preferences";
@@ -13,6 +16,7 @@ import {
   addBedrockAccount,
   cancelLogin,
   clearAccountLimit,
+  exportConnections,
   getState,
   redeemReset,
   removeAccount,
@@ -26,6 +30,9 @@ import {
   setAccountEnabled,
   forkAgent,
   importAccount,
+  importConnections,
+  importLegacyConnections,
+  listLegacyConnections,
   importPiAccount,
   setAccountProxy,
   setAccountSessionsShared,
@@ -39,10 +46,40 @@ import {
   detectBedrockRegion,
 } from "./shared/rpc";
 
+function legacyEnabled(): boolean {
+  try {
+    const config = JSON.parse(readFileSync(join(paseoHome(), "config.json"), "utf8")) as { plugins?: Record<string, { enabled?: boolean }> };
+    const legacy = config.plugins?.zerosub;
+    return legacy !== undefined && legacy.enabled !== false;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw new Error("Could not check whether ZeroSub is enabled in Paseo's config.");
+  }
+}
+
 export default function contribute(server: PluginServerContext) {
   const service = new Service({ claude: new ClaudeAdapter(), codex: new CodexAdapter(), pi: new PiAdapter(), grok: new GrokAdapter(), cursor: new CursorAdapter(), antigravity: new AntigravityAdapter() });
 
   const settings = server.registerSettings(preferences);
+  const standby = legacyEnabled();
+  server.handle(exportConnections, () => service.exportConnections());
+  server.handle(importConnections, ({ json }) => service.importConnections(json));
+  server.handle(listLegacyConnections, () => service.listLegacyConnections());
+  server.handle(importLegacyConnections, ({ accountIds }) => service.importLegacyConnections(() => !standby && !legacyEnabled(), accountIds));
+
+  if (standby) {
+    server.handle(getState, async () => {
+      const current = await settings.read();
+      return {
+        version: 1 as const, standby: true as const, accounts: [], agents: [], logins: [], providers: {},
+        display: current.status === "ready" ? current.values.display : undefined,
+        canReopen: false, showComposerPill: false,
+        warnings: ["ZeroSub is active on this host. You can import and export profiles here. Disable ZeroSub and reload Account Relay to use its accounts."],
+      };
+    });
+    return () => service.stop();
+  }
+
   const applySettings = (state: PluginSettingsState<typeof preferences.schema>) => {
     if (state.status === "ready") service.setPreferences(state.values);
   };

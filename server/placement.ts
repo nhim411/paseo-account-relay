@@ -11,7 +11,7 @@ export const PLACED: readonly PlacedFamily[] = ["claude", "pi"];
 
 /**
  * Where `family`'s added accounts' homes are kept: the folder picked in the app, else the script
- * directory (`~/.claude-config`, `~/.pi-config`), beside each account's script. ZeroSub sets new
+ * directory (`~/.account-relay/claude`, `~/.account-relay/pi`), beside each account's script. ZeroSub sets new
  * accounts up inside its own `homes/` and moves them here once they're saved (see `Service.placeHomes`).
  */
 export function homesDirFor(family: PlacedFamily, homes: Homes): string {
@@ -41,7 +41,7 @@ function typedPath(typed: string, example: string): string {
 export async function chooseHomesDir(input: string, accounts: readonly StoredAccount[], family: PlacedFamily = "claude"): Promise<string | null> {
   const typed = input.trim();
   if (!typed) return null;
-  const dir = typedPath(typed, family === "pi" ? "~/.pi-config or /Volumes/Data/pi-accounts" : "~/.claude-config or /Volumes/Data/claude-accounts");
+  const dir = typedPath(typed, family === "pi" ? "~/.account-relay/pi or /Volumes/Data/pi-accounts" : "~/.account-relay/claude or /Volumes/Data/claude-accounts");
   if (dir === resolve(homedir()) || dir === resolve("/")) throw new Error(`Pick a folder of their own for the accounts, not ${shownPath(dir)} itself.`);
   if (within(dir, dataDir())) throw new Error(`${shownPath(dir)} is inside ZeroSub's own folder (${shownPath(dataDir())}). Pick one outside it.`);
   // ~/.config and Cursor's folder are mirrored into every Cursor account's home: accounts kept there would be too.
@@ -70,7 +70,7 @@ export async function chooseHomesDir(input: string, accounts: readonly StoredAcc
  * folder typed by mistake (a project, say) never leaves its files there.
  */
 export async function chooseImportedHome(input: string, accounts: readonly StoredAccount[]): Promise<string> {
-  const home = typedPath(input.trim(), "~/.claude-config/claude-work");
+  const home = typedPath(input.trim(), "~/.account-relay/claude/claude-work");
   const shown = shownPath(home);
   const notClaudeCode = `${shown} isn't a Claude Code folder`;
   const example = "Enter the folder Claude Code was started with as CLAUDE_CONFIG_DIR.";
@@ -102,7 +102,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
  * account's key in.
  */
 export async function chooseImportedPiHome(input: string, accounts: readonly StoredAccount[]): Promise<string> {
-  const home = typedPath(input.trim(), "~/.pi-config/pi-work");
+  const home = typedPath(input.trim(), "~/.account-relay/pi/pi-work");
   const shown = shownPath(home);
   if (home === resolve(homedir()) || home === resolve("/") || home === resolve(mainPiDir())) throw new Error(`${shown} isn't a Pi account's folder.`);
   const added = accounts.find((account) => account.home && resolve(account.home) === home);

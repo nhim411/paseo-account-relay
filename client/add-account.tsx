@@ -1,3 +1,4 @@
+import { useTranslator } from "./localization";
 import { openExternalUrl, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { copyText, Modal, TextInput, useToast } from "@getpaseo/plugin/client/react-native";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -35,6 +36,7 @@ export function AddAccountModal({
   accountId?: string;
   onClose(): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const { state } = useStore(store);
   // A browser sign-in finishes by redirecting to `localhost` on the host's computer, so it only
@@ -130,16 +132,16 @@ export function AddAccountModal({
 
   const azure = family === "codex";
   const title = accountId
-    ? "Sign in again"
+    ? t("Sign in again")
     : mode === "bedrock"
-      ? "Add AWS Bedrock account"
+      ? t("Add AWS Bedrock account")
       : mode === "api"
       ? azure
-        ? "Add Azure OpenAI account"
-        : "Add Claude API account"
+        ? t("Add Azure OpenAI account")
+        : t("Add Claude API account")
       : mode === "import"
-        ? "Add a signed-in folder"
-        : `Add ${FAMILY_LABEL[family]} account`;
+        ? t("Add a signed-in folder")
+        : t("Add {provider} account", { provider: FAMILY_LABEL[family] });
   let body: ReactNode;
   if (mode === "ask") {
     body = (
@@ -159,14 +161,12 @@ export function AddAccountModal({
     const added = imported ? state?.accounts.find((entry) => entry.id === imported) : undefined;
     body = imported ? (
       <>
-        <Text style={text.heading}>Account added</Text>
+        <Text style={text.heading}>{t("Account added")}</Text>
         <Text style={text.body}>
-          {added ? describeAccount(added) : "The account"} is ready, signed in as it was. New Claude agents
-          {multiHost ? ` on ${host.label}` : ""} can use it, and you can move an agent to it from the account button in the
-          message box.
+          {t("{account} is ready, signed in as it was. Use the account button to select it for an agent.", { account: added ? describeAccount(added) : t("The account") })}
         </Text>
         <Row>
-          <Button theme={theme} tone="primary" label="Done" tooltip="Close this window" tooltipAlign="end" onPress={onClose} />
+          <Button theme={theme} tone="primary" label={t("Done")} tooltip={t("Close this window")} tooltipAlign="end" onPress={onClose} />
         </Row>
       </>
     ) : (
@@ -176,17 +176,17 @@ export function AddAccountModal({
     const added = apiAdded ? state?.accounts.find((entry) => entry.id === apiAdded) : undefined;
     body = apiAdded ? (
       <>
-        <Text style={text.heading}>Account added</Text>
+        <Text style={text.heading}>{t("Account added")}</Text>
         <Text style={text.body}>
           {added?.label ?? "The account"} is ready. Make it the default, or pick it for an agent from the account button in
           the message box;{" "}
           {(azure || mode === "bedrock" || (added?.family === "claude" && onAnthropicApi(added.api?.baseUrl))) && state?.paidApiFallback
-            ? `ZeroSub moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
-            : "ZeroSub never moves agents onto it by itself."}
+            ? `Account Relay moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
+            : "Account Relay never moves agents onto it by itself."}
         </Text>
         {apiWarning ? <Text style={text.warning}>{apiWarning}</Text> : null}
         <Row>
-          <Button theme={theme} tone="primary" label="Done" tooltip="Close this window" tooltipAlign="end" onPress={onClose} />
+          <Button theme={theme} tone="primary" label={t("Done")} tooltip={t("Close this window")} tooltipAlign="end" onPress={onClose} />
         </Row>
       </>
     ) : mode === "bedrock" ? (
@@ -231,16 +231,16 @@ export function AddAccountModal({
       <>
         <Text style={text.danger}>{startError}</Text>
         <Row>
-          <Button theme={theme} label="Close" tooltip="Close without adding an account" tooltipAlign="end" onPress={close} />
+          <Button theme={theme} label={t("Close")} tooltip={t("Close without adding an account")} tooltipAlign="end" onPress={close} />
           {askProxy ? (
-            <Button theme={theme} label="Change proxy" tooltip="Go back and change the proxy for this account" tooltipAlign="end" onPress={changeProxy} />
+            <Button theme={theme} label={t("Change proxy")} tooltip={t("Go back and change the proxy for this account")} tooltipAlign="end" onPress={changeProxy} />
           ) : null}
           <Button
             theme={theme}
             tone="primary"
             icon="RefreshCw"
-            label="Try again"
-            tooltip="Start the sign-in again"
+            label={t("Try again")}
+            tooltip={t("Start the sign-in again")}
             tooltipAlign="end"
             onPress={() => void begin(method)}
           />
@@ -248,7 +248,7 @@ export function AddAccountModal({
       </>
     );
   } else if (!login || login.step === "starting") {
-    body = <Waiting theme={theme} label="Preparing sign-in…" />;
+    body = <Waiting theme={theme} label={t("Preparing sign-in…")} />;
   } else if (login.step === "waiting") {
     body = (
       <SignInSteps
@@ -262,18 +262,17 @@ export function AddAccountModal({
       />
     );
   } else if (login.step === "verifying") {
-    body = <Waiting theme={theme} label="Checking your account…" />;
+    body = <Waiting theme={theme} label={t("Checking your account…")} />;
   } else if (login.step === "done") {
-    const who = account ? describeAccount(account) : "The account";
+    const who = account ? describeAccount(account) : t("The account");
     body = (
       <>
-        <Text style={text.heading}>You're signed in</Text>
+        <Text style={text.heading}>{t("You're signed in")}</Text>
         <Text style={text.body}>
-          {who} is ready. New {FAMILY_LABEL[family]} agents{multiHost ? ` on ${host.label}` : ""} can use it, and you can
-          move an agent to it from the account button in the message box.
+          {t("{account} is ready. Use the account button to select it for an agent.", { account: who })}
         </Text>
         <Row>
-          <Button theme={theme} tone="primary" label="Done" tooltip="Close this window" tooltipAlign="end" onPress={onClose} />
+          <Button theme={theme} tone="primary" label={t("Done")} tooltip={t("Close this window")} tooltipAlign="end" onPress={onClose} />
         </Row>
       </>
     );
@@ -281,16 +280,16 @@ export function AddAccountModal({
     body = (
       <>
         <Text style={login.step === "failed" ? text.danger : text.muted}>
-          {login.message ?? (login.step === "canceled" ? "Sign-in was canceled." : "Sign-in failed.")}
+          {t(login.message ?? (login.step === "canceled" ? "Sign-in was canceled." : "Sign-in failed."))}
         </Text>
         <Row>
-          <Button theme={theme} label="Close" tooltip="Close without adding an account" tooltipAlign="end" onPress={close} />
+          <Button theme={theme} label={t("Close")} tooltip={t("Close without adding an account")} tooltipAlign="end" onPress={close} />
           <Button
             theme={theme}
             tone="primary"
             icon="RefreshCw"
-            label="Try again"
-            tooltip="Start the sign-in again"
+            label={t("Try again")}
+            tooltip={t("Start the sign-in again")}
             tooltipAlign="end"
             onPress={() => void begin(method)}
           />
@@ -303,7 +302,7 @@ export function AddAccountModal({
     <Modal title={title} open onOpenChange={(open) => (open ? undefined : close())}>
       <Modal.Content>
         {multiHost && !accountId && login?.step !== "done" ? (
-          <Text style={text.small}>Adds the account on {host.label} only. Other hosts sign in separately.</Text>
+          <Text style={text.small}>{t("Adds the account on {host} only. Other hosts sign in separately.", { host: host.label })}</Text>
         ) : null}
         {body}
       </Modal.Content>
@@ -329,6 +328,7 @@ function SignInSteps({
   browserUsable: boolean;
   onSwitch(method: LoginMethod): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const toast = useToast();
   const [code, setCode] = useState("");
@@ -350,7 +350,7 @@ function SignInSteps({
         await copyText(value);
         toast.show(`${what} copied`, { variant: "success" });
       } catch {
-        toast.error("Couldn't copy. Select the text and copy it yourself.");
+        toast.error(t("Couldn't copy. Select the text and copy it yourself."));
       }
     },
     [toast],
@@ -387,19 +387,19 @@ function SignInSteps({
   const canSwitch = family !== "antigravity" && browserUsable && !anywhere && (family !== "claude" || (Boolean(login.url) && Boolean(login.codeUrl)));
   return (
     <View style={{ gap: 16 }}>
-      <Step theme={theme} number={1} title={`Open the ${service} sign-in page`}>
+      <Step theme={theme} number={1} title={t("Open the {service} sign-in page", { service })}>
         <Text style={text.muted}>
           {pasteFlow || login.userCode || anywhere
-            ? "Sign in with the account you want to add. This works on any device, including your phone."
-            : "Sign in with the account you want to add, using a browser on the host's own computer. It finishes by itself."}
+            ? t("Sign in with the account you want to add. This works on any device, including your phone.")
+            : t("Sign in with the account you want to add, using a browser on the host's own computer. It finishes by itself.")}
         </Text>
         <Row start>
           <Button
             theme={theme}
             tone="primary"
             icon="ExternalLink"
-            label="Open sign-in page"
-            tooltip={`Open the ${service} sign-in page in your browser`}
+            label={t("Open sign-in page")}
+            tooltip={t("Open the {service} sign-in page in your browser", { service })}
             tooltipAlign="start"
             disabled={!link}
             onPress={open}
@@ -408,8 +408,8 @@ function SignInSteps({
             <Button
               theme={theme}
               icon="Copy"
-              label="Copy link"
-              tooltip="Copy the sign-in link, for example to open it on another device"
+              label={t("Copy link")}
+              tooltip={t("Copy the sign-in link, for example to open it on another device")}
               tooltipAlign="start"
               onPress={() => void copy(link, "Link")}
             />
@@ -418,7 +418,7 @@ function SignInSteps({
       </Step>
 
       {login.userCode ? (
-        <Step theme={theme} number={2} title="Enter this code on that page">
+        <Step theme={theme} number={2} title={t("Enter this code on that page")}>
           <Text selectable style={text.mono}>
             {login.userCode}
           </Text>
@@ -426,41 +426,39 @@ function SignInSteps({
             <Button
               theme={theme}
               icon="Copy"
-              label="Copy code"
-              tooltip="Copy the code to enter on the sign-in page"
+              label={t("Copy code")}
+              tooltip={t("Copy the code to enter on the sign-in page")}
               tooltipAlign="start"
               onPress={() => void copy(login.userCode ?? "", "Code")}
             />
           </Row>
           {family === "codex" ? (
             <Text style={text.small}>
-              If the page says code sign-in is off, turn on device code sign-in in ChatGPT → Settings → Security (or ask
-              your workspace admin), then try again.
-            </Text>
+              {t("If the page says code sign-in is off, turn on device code sign-in in ChatGPT → Settings → Security (or ask your workspace admin), then try again.")}</Text>
           ) : null}
         </Step>
       ) : null}
 
       {pasteFlow ? (
-        <Step theme={theme} number={2} title="Paste the code shown after you sign in">
+        <Step theme={theme} number={2} title={t("Paste the code shown after you sign in")}>
           <TextInput
             value={code}
             onChangeText={setCode}
-            placeholder="Paste code"
+            placeholder={t("Paste code")}
             placeholderTextColor={theme.colors.foregroundMuted}
             autoCapitalize="none"
             autoCorrect={false}
             onSubmitEditing={() => void submit()}
             style={inputStyle}
-            accessibilityLabel="Sign-in code"
+            accessibilityLabel={t("Sign-in code")}
           />
           {codeError ? <Text style={text.danger}>{codeError}</Text> : null}
           <Row start>
             <Button
               theme={theme}
               tone="primary"
-              label="Continue"
-              tooltip="Finish signing in with the pasted code"
+              label={t("Continue")}
+              tooltip={t("Finish signing in with the pasted code")}
               tooltipAlign="start"
               busy={submitting}
               disabled={!code.trim()}
@@ -469,10 +467,10 @@ function SignInSteps({
           </Row>
         </Step>
       ) : (
-        <Waiting theme={theme} label="Waiting for you to finish signing in…" />
+        <Waiting theme={theme} label={t("Waiting for you to finish signing in…")} />
       )}
 
-      {login.message ? <Text style={text.small}>{login.message}</Text> : null}
+      {login.message ? <Text style={text.small}>{t(login.message)}</Text> : null}
 
       {canSwitch ? (
         <Pressable
@@ -481,7 +479,7 @@ function SignInSteps({
           style={{ alignSelf: "flex-start", paddingVertical: 4 }}
         >
           <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: "600" }}>
-            {method === "code" ? "At the host's computer? Use its browser instead" : "On a different device? Use a code instead"}
+            {method === "code" ? t("At the host's computer? Use its browser instead") : t("On a different device? Use a code instead")}
           </Text>
         </Pressable>
       ) : null}
@@ -549,14 +547,15 @@ function ModeStep({
   onBedrock(): void;
   onCancel(): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const claude = family === "claude";
   return (
     <View style={{ gap: 12 }}>
-      <Text style={text.strong}>How does this account connect?</Text>
+      <Text style={text.strong}>{t("How does this account connect?")}</Text>
       <Choice
         theme={theme}
-        title={claude ? "Claude subscription" : "ChatGPT subscription"}
+        title={claude ? t("Claude subscription") : t("ChatGPT subscription")}
         detail={`Sign in with a ${claude ? "Claude Pro or Max" : "ChatGPT Plus, Pro, Team or Business"} account. Usage limits are tracked${
           autoSwitch
             ? " and agents move between accounts automatically."
@@ -568,7 +567,7 @@ function ModeStep({
         <>
           <Choice
             theme={theme}
-            title="API key or token"
+            title={t("API key or token")}
             detail={`An Anthropic API key, or a key for another endpoint via its base URL. Billed per use; ${
               paidFallback
                 ? "one on Anthropic's own API is used by itself only when every Claude subscription account is out, or when you choose it; one for another endpoint only when you choose it."
@@ -578,8 +577,8 @@ function ModeStep({
           />
           <Choice
             theme={theme}
-            title="A folder that's signed in already"
-            detail="A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is."
+            title={t("A folder that's signed in already")}
+            detail={t("A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is.")}
             onPress={onImport}
           />
           <Choice
@@ -594,7 +593,7 @@ function ModeStep({
       ) : (
         <Choice
           theme={theme}
-          title="Azure OpenAI (API key)"
+          title={t("Azure OpenAI (API key)")}
           detail={`Codex on your Azure OpenAI resource, with its endpoint and key. Billed per token; ${
             paidFallback ? "used by itself only when every ChatGPT subscription account is out, or when you choose it." : "used only when you choose it."
           }`}
@@ -602,7 +601,7 @@ function ModeStep({
         />
       )}
       <Row>
-        <Button theme={theme} label="Cancel" tooltip="Close without adding an account" tooltipAlign="end" onPress={onCancel} />
+        <Button theme={theme} label={t("Cancel")} tooltip={t("Close without adding an account")} tooltipAlign="end" onPress={onCancel} />
       </Row>
     </View>
   );
@@ -625,6 +624,7 @@ function Choice({ theme, title, detail, onPress }: { theme: Theme; title: string
 
 /** Adds a folder Claude Code is signed in with already, where it is. */
 function ImportStep({ theme, store, onDone, onCancel }: { theme: Theme; store: ZeroSubStore; onDone(accountId: string): void; onCancel(): void }) {
+  const t = useTranslator();
   const text = useText(theme);
   const inputStyle = useInputStyle(theme);
   const [path, setPath] = useState("");
@@ -646,36 +646,34 @@ function ImportStep({ theme, store, onDone, onCancel }: { theme: Theme; store: Z
   }, [path, store, onDone]);
   return (
     <View style={{ gap: 12 }}>
-      <Text style={text.strong}>Folder on this host</Text>
+      <Text style={text.strong}>{t("Folder on this host")}</Text>
       <Text style={text.muted}>
-        The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under that exact path. ZeroSub
-        checks who it's signed in as, and adds it unless that account is here already.
+        {t("Enter the exact CLAUDE_CONFIG_DIR that Claude Code already uses for this account.")}
       </Text>
       <TextInput
         value={path}
         onChangeText={setPath}
         maxLength={1024}
-        placeholder="~/.claude-config/claude-work"
+        placeholder="~/.account-relay/claude/claude-work"
         placeholderTextColor={theme.colors.foregroundMuted}
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus
         onSubmitEditing={() => void add()}
         style={inputStyle}
-        accessibilityLabel="Folder to add"
+        accessibilityLabel={t("Folder to add")}
       />
       <Text style={text.small}>
-        A full path; ~ is your home folder. Its files are kept as they are; ZeroSub only adds what it shares with your other accounts. Removing the
-        account here later only takes it out of ZeroSub again.
+        {t("Use an absolute path. The tilde (~) points to your home folder.")}
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
       <Row>
-        <Button theme={theme} label="Cancel" tooltip="Close without adding an account" tooltipAlign="end" onPress={onCancel} />
+        <Button theme={theme} label={t("Cancel")} tooltip={t("Close without adding an account")} tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}
           tone="primary"
-          label="Add account"
-          tooltip="Check the folder's sign-in and add it"
+          label={t("Add account")}
+          tooltip={t("Check the folder's sign-in and add it")}
           tooltipAlign="end"
           busy={busy}
           disabled={!path.trim()}
@@ -704,11 +702,12 @@ function ProxyStep({
   onCancel(): void;
   onContinue(): void;
 }) {
+  const t = useTranslator();
   const text = useText(theme);
   const inputStyle = useInputStyle(theme);
   return (
     <>
-      <Text style={text.strong}>Proxy for this account (optional)</Text>
+      <Text style={text.strong}>{t("Proxy for this account (optional)")}</Text>
       <TextInput
         value={proxy}
         onChangeText={onChange}
@@ -720,20 +719,19 @@ function ProxyStep({
         autoCorrect={false}
         onSubmitEditing={onContinue}
         style={inputStyle}
-        accessibilityLabel="Proxy URL"
+        accessibilityLabel={t("Proxy URL")}
       />
       <Text style={text.small}>
-        http:// or https://, with user:password@ if the proxy needs it. The CLI signs in through it, and the account's agents use it too.
-        Leave it empty to use the network the daemon has; you can set one later from the account's card.
+        {t("Use http:// or https://. Leave the field blank to use the daemon’s network.")}
       </Text>
       <SessionsSwitch value={shareSessions} onValueChange={onShareSessions} />
       <Row>
-        <Button theme={theme} label="Cancel" tooltip="Close without adding an account" tooltipAlign="end" onPress={onCancel} />
+        <Button theme={theme} label={t("Cancel")} tooltip={t("Close without adding an account")} tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}
           tone="primary"
-          label={proxy.trim() ? "Continue" : "Continue without a proxy"}
-          tooltip="Start signing in"
+          label={proxy.trim() ? t("Continue") : t("Continue without a proxy")}
+          tooltip={t("Start signing in")}
           tooltipAlign="end"
           onPress={onContinue}
         />

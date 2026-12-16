@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import type { Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../shared/model";
+import type { Credits, LoginMethod, ResetOffer, UsageWindow } from "../shared/model";
 import {
   ProgressEmitter,
   spawnEnv,
@@ -9,11 +9,12 @@ import {
   type Identity,
   type LoginHandle,
   type RedeemReply,
+  type UsageRead,
 } from "./adapter";
 import { providerCommand } from "./binaries";
 import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount, syncAzureConfig } from "./azure";
 import { codexSqliteHome, prepareCodexHome } from "./homes";
-import { detectCodexLimit, detectCodexSignOut } from "./limits";
+import { CODEX_RECONNECT, codexRefreshRejected, detectCodexLimit, detectCodexSignOut } from "./limits";
 import { run } from "./process";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
@@ -193,7 +194,7 @@ class AppServer {
 
 interface Snapshot {
   identity: Identity;
-  usage: Usage;
+  usage: UsageRead;
 }
 
 export class CodexAdapter implements FamilyAdapter {
@@ -247,7 +248,7 @@ export class CodexAdapter implements FamilyAdapter {
     return (await this.snapshot(home)).identity;
   }
 
-  async usage(home: string | null): Promise<Usage> {
+  async usage(home: string | null): Promise<UsageRead> {
     if (isAzureHome(home)) {
       // No plan windows: its tokens are counted per turn instead (see Service.countAzureTurn).
       return { fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null, credits: null };
@@ -291,9 +292,10 @@ export class CodexAdapter implements FamilyAdapter {
   }
 
   private async readSnapshot(home: string | null, signal: AbortSignal): Promise<Snapshot> {
-    const server = await AppServer.open(spawnEnv(await this.env(home), "codex"), signal);
+    let server: AppServer | undefined;
     try {
-      const account = ((await server.request("account/read", {})) ?? {}) as Json;
+      server = await AppServer.open(spawnEnv(await this.env(home), "codex"), signal);
+      const account = ((await server.request("account/read", { refreshToken: false })) ?? {}) as Json;
       const details = account.account as { type?: unknown; email?: unknown; planType?: unknown } | null;
       const fetchedAt = new Date().toISOString();
       if (!details || details.type !== "chatgpt") {
@@ -312,7 +314,7 @@ export class CodexAdapter implements FamilyAdapter {
       }
       const email = typeof details.email === "string" ? details.email : null;
       const plan = typeof details.planType === "string" ? details.planType : null;
-      let usage: Usage;
+      let usage: UsageRead;
       let accountId: string | null = null;
       try {
         // Background reads skip the reset-credit detail lookup; the count still comes back.
@@ -330,7 +332,7 @@ export class CodexAdapter implements FamilyAdapter {
           credits: parseCredits(limits.rateLimits),
         };
       } catch (error) {
-        usage = { fetchedAt, windows: [], error: error instanceof Error ? error.message : String(error), cached: false, resets: null, credits: null };
+        usage = failedUsage(fetchedAt, error);
       }
       return {
         identity: {
@@ -346,8 +348,12 @@ export class CodexAdapter implements FamilyAdapter {
         },
         usage,
       };
+    } catch (error) {
+      const usage = failedUsage(new Date().toISOString(), error);
+      if (!usage.refreshRejected) throw new Error("Codex could not read account status.");
+      return { identity: { signedIn: false, email: null, plan: null, organization: null, identity: null }, usage };
     } finally {
-      server.close();
+      server?.close();
     }
   }
 
@@ -402,6 +408,15 @@ export class CodexAdapter implements FamilyAdapter {
 
   detectLimit = detectCodexLimit;
   detectSignOut = detectCodexSignOut;
+}
+
+function failedUsage(fetchedAt: string, error: unknown): UsageRead {
+  const rejected = codexRefreshRejected(error instanceof Error ? error.message : String(error));
+  return {
+    fetchedAt, windows: [], error: rejected ? CODEX_RECONNECT : "Codex could not read account usage.",
+    cached: false, resets: null, credits: null,
+    ...(rejected ? { refreshRejected: true as const } : {}),
+  };
 }
 
 class CodexLogin extends ProgressEmitter implements LoginHandle {

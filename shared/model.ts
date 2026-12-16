@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DisplaySchema } from "./display";
 
 /**
  * The provider families this plugin manages: the subscription CLIs (Claude Code, Codex, Grok Build,
@@ -492,7 +493,7 @@ export const AgentRouteSchema = z.object({
    */
   movable: z.boolean(),
   /**
-   * The agent is pinned to `accountId` with `allowLimited` (see `zerosub.agents.account`), so a
+   * The agent is pinned to `accountId` with `allowLimited` (see `paseo-account-relay.agents.account`), so a
    * provider limit there doesn't move it. Absent from servers that don't support the option.
    */
   allowLimited: z.boolean().optional(),
@@ -549,25 +550,28 @@ export type LoginView = z.infer<typeof LoginViewSchema>;
  * control in a composer that has no agent yet sets it, and anything else that creates an agent can
  * (`paseo.agents.create({ metadata })`). Routing reads it once, when the agent is created.
  */
-export const ACCOUNT_METADATA_KEY = "zerosub.account";
+export const ACCOUNT_METADATA_KEY = "paseo-account-relay.account";
 
 /** Agent metadata marking a Fast speed ZeroSub set, so only that speed is undone again. */
-export const CODEX_FAST_METADATA_KEY = "zerosub.codex-fast";
+export const CODEX_FAST_METADATA_KEY = "paseo-account-relay.codex-fast";
 
 /**
  * Metadata on a hand-off's create naming the account it's bound to, for ZeroSub's own `agent.create`
  * hook (which has no agent ID to look the binding up by). The hook removes it again.
  */
-export const HANDOFF_ACCOUNT_METADATA_KEY = "zerosub.handoff-account";
+export const HANDOFF_ACCOUNT_METADATA_KEY = "paseo-account-relay.handoff-account";
 
 /**
  * Agent metadata holding the agent's own ID. Paseo doesn't tell a composer item which agent's
  * composer it sits in, only that agent's metadata, so the daemon writes the ID there and the
  * Account control reads it back to find the agent's account.
  */
-export const AGENT_METADATA_KEY = "zerosub.agent";
+export const AGENT_METADATA_KEY = "paseo-account-relay.agent";
 
 export const StateViewSchema = z.object({
+  display: DisplaySchema.optional(),
+  /** The legacy ZeroSub plugin owns routing until it is disabled. */
+  standby: z.literal(true).optional(),
   /** ZeroSub 1.30.0 and earlier omit the version but use the same v1 shape. */
   version: z.literal(1).default(1),
   accounts: z.array(AccountViewSchema),

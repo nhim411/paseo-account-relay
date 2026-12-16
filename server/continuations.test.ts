@@ -23,13 +23,13 @@ const services: Service[] = [];
 let previousLaunchers: string | undefined;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "zerosub-continuations-"));
-  previousLaunchers = process.env.ZEROSUB_LAUNCHER_DIR;
-  process.env.ZEROSUB_LAUNCHER_DIR = join(dir, "launchers");
+  previousLaunchers = process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  process.env.ACCOUNT_RELAY_LAUNCHER_DIR = join(dir, "launchers");
 });
 afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.stop()));
-  if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
-  else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
+  if (previousLaunchers === undefined) delete process.env.ACCOUNT_RELAY_LAUNCHER_DIR;
+  else process.env.ACCOUNT_RELAY_LAUNCHER_DIR = previousLaunchers;
   // Retried: a write the test set off in the background can still be landing in it.
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });

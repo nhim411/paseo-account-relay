@@ -5,15 +5,15 @@ import { isOwnHome, launcherDir, paseoHome, piLauncherDir } from "./paths";
 
 /**
  * A script per added Claude account that starts the Claude CLI on it, for use outside Paseo: put
- * `~/.claude-config` on `PATH` once, then run `claude-work.sh`. Accounts added later get theirs
- * without touching the shell profile again. `ZEROSUB_LAUNCHER_DIR` puts them somewhere else.
+ * `~/.account-relay/claude` on `PATH` once, then run `claude-work.sh`. Accounts added later get theirs
+ * without touching the shell profile again. `ACCOUNT_RELAY_LAUNCHER_DIR` puts them somewhere else.
  *
  * Each script sets exactly what ZeroSub sets for an agent on that account, then hands over to
  * `claude`, so the caller's shell is untouched. The account's proxy (and an API account's key,
  * base URL and blanked credential variables) needs nothing here: it lives in the home's
  * `settings.json` `env`, which Claude Code applies over whatever the shell exports.
  *
- * Each added Pi account gets one too, `pi-<account>.sh` in `~/.pi-config` (`ZEROSUB_PI_DIR`): it
+ * Each added Pi account gets one too, `pi-<account>.sh` in `~/.account-relay/pi` (`ACCOUNT_RELAY_PI_DIR`): it
  * sets the account's agent directory, takes the proxy ZeroSub gives its agents from the account's
  * `zerosub.env` (kept up to date there, see `PiAdapter.prepareHome`) and runs `pi`. Each kind only
  * ever touches its own scripts, so both can share a directory.

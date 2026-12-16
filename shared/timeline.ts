@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { FamilySchema } from "./model";
 
-export const SWITCH_ROW_KIND = "zerosub-switch";
+export const SWITCH_ROW_KIND = "account-relay-switch";
 export const SWITCH_ROW_VERSION = 1;
 
 export const SwitchRowSchema = z.object({

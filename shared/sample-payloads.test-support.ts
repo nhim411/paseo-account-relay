@@ -5,7 +5,7 @@ import type { SwitchRow } from "./timeline";
 /**
  * Synthetic ZeroSub payloads for documentation, tests, and other plugins.
  *
- * `sampleState` is a `zerosub.state` RPC response with two Claude and two
+ * `sampleState` is a `paseo-account-relay.state` RPC response with two Claude and two
  * ChatGPT (Codex) subscription accounts: one ready and one limited account per
  * family. The switch examples show independent scenarios as read from a
  * Paseo timeline, with the ZeroSub row in `data`.
@@ -254,7 +254,7 @@ export const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543200000",
   pluginId: "zerosub",
-  kind: "zerosub-switch",
+  kind: "account-relay-switch",
   version: 1,
   data: {
     family: "claude",
@@ -280,7 +280,7 @@ export const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543500000",
   pluginId: "zerosub",
-  kind: "zerosub-switch",
+  kind: "account-relay-switch",
   version: 1,
   data: {
     family: "codex",
@@ -303,7 +303,7 @@ export const sampleExhaustedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543800000",
   pluginId: "zerosub",
-  kind: "zerosub-switch",
+  kind: "account-relay-switch",
   version: 1,
   data: {
     family: "claude",

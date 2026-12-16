@@ -1,3 +1,4 @@
+import { translator } from "./localization";
 import { usePaseo } from "@getpaseo/plugin/client";
 import { SettingsRow, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
@@ -30,15 +31,16 @@ export function ForkDestinationRows({
   saving: boolean;
   onSave(patch: Partial<Preferences>): void;
 }) {
+  const t = translator(values.display?.language);
   const destinationEnabled = !saving && values.forkOtherProvider && values.autoSwitch;
   return (
     <SettingsSelect
       key="destination"
-      label="Fork a stopped Claude chat to"
+      label={t("Fork a stopped Claude chat to")}
       hint={
         values.claudeForkDestination === "opencode"
-          ? "Applies when every Claude account is out. OpenCode runs this host's permission policy, so Build can edit files and run shell without asking. That can allow more than Claude does."
-          : "Applies when every Claude account is out. ChatGPT uses the account with the most room left."
+          ? t("Applies when every Claude account is out. OpenCode runs this host's permission policy, so Build can edit files and run shell without asking. That can allow more than Claude does.")
+          : t("Applies when every Claude account is out. ChatGPT uses the account with the most room left.")
       }
       value={values.claudeForkDestination}
       options={[
@@ -65,6 +67,7 @@ export function OpenCodeForkRows({
   saving: boolean;
   onSave(patch: Partial<Preferences>): void;
 }) {
+  const t = translator(values.display?.language);
   const paseo = usePaseo();
   const [catalog, setCatalog] = useState<Catalog>({ status: "loading" });
   useEffect(() => {
@@ -88,11 +91,11 @@ export function OpenCodeForkRows({
   if (catalog.status !== "ready") {
     const hint =
       catalog.status === "loading"
-        ? "Loading this host's OpenCode catalog…"
+        ? t("Loading this host's OpenCode catalog…")
         : catalog.status === "empty"
-          ? "This host's OpenCode reported no models."
+          ? t("This host's OpenCode reported no models.")
           : `Couldn't read this host's OpenCode models: ${catalog.message}`;
-    return <SettingsRow label="OpenCode model" hint={hint} />;
+    return <SettingsRow label={t("OpenCode model")} hint={hint} />;
   }
 
   const hostDefault = catalog.models.find((entry) => entry.isDefault);
@@ -104,17 +107,17 @@ export function OpenCodeForkRows({
   const rows = [
     <SettingsSelect
       key="model"
-      label="OpenCode model"
+      label={t("OpenCode model")}
       hint={
         values.forkOpenCodeModel && !saved
-          ? "That model is no longer in this host's catalog; pick another."
+          ? t("That model is no longer in this host's catalog; pick another.")
           : !hostDefault && !values.forkOpenCodeModel
-            ? "This host marks no OpenCode default; pick a model."
-            : "Used by Continue on OpenCode in the account menu, and by the automatic fork when its destination is OpenCode."
+            ? t("This host marks no OpenCode default; pick a model.")
+            : t("Used by Continue on OpenCode in the account menu, and by the automatic fork when its destination is OpenCode.")
       }
       value={values.forkOpenCodeModel}
       options={[
-        ...(hostDefault ? [{ label: "Host default", value: "" }] : []),
+        ...(hostDefault ? [{ label: t("Host default"), value: "" }] : []),
         ...catalog.models.map((entry) => ({ label: entry.label, value: entry.id })),
       ]}
       disabled={saving}
@@ -127,17 +130,17 @@ export function OpenCodeForkRows({
     />,
     <SettingsSelect
       key="thinking"
-      label="OpenCode thinking"
+      label={t("OpenCode thinking")}
       hint={
         !model
-          ? "Pick a model above to choose its thinking option."
+          ? t("Pick a model above to choose its thinking option.")
           : values.forkOpenCodeModel
-            ? "How hard the model thinks on the fork. Empty uses the model's default."
+            ? t("How hard the model thinks on the fork. Empty uses the model's default.")
             : `How hard the host default, “${model.label}”, thinks on the fork. Empty uses the model's default.`
       }
       value={thinking}
       options={[
-        { label: "Model default", value: "" },
+        { label: t("Model default"), value: "" },
         ...pickable(model?.thinkingOptions).map((option) => ({ label: option.label, value: option.id })),
       ]}
       disabled={saving || !model}

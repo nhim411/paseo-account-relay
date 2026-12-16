@@ -1,5 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { DisplaySchema } from "./display";
 
 /** Sent after a switch or a reset, so it must read right for both. */
 export const DEFAULT_CONTINUE_PROMPT =
@@ -10,6 +11,7 @@ export const preferences = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
+    display: DisplaySchema.prefault({}),
     /** Move an agent to another account of the same provider when its account hits a usage limit. */
     autoSwitch: z.boolean().default(true),
     /** After an automatic switch, send a follow-up so the interrupted turn keeps going. */

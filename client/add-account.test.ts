@@ -39,6 +39,7 @@ const hooks = vi.hoisted(() => {
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useState: hooks.useState,
+  useContext: (context: { _currentValue: unknown }) => context._currentValue,
   useRef: hooks.useRef,
   useCallback: (callback: unknown) => callback,
   useMemo: (make: () => unknown) => make(),
@@ -186,7 +187,7 @@ describe("adding a folder that's signed in already", () => {
 
   it("asks for the folder Claude Code was started with", () => {
     const { fill, add } = setUp();
-    expect(find(fill(), (element) => element.type === "TextInput").props.placeholder).toBe("~/.claude-config/claude-work");
+    expect(find(fill(), (element) => element.type === "TextInput").props.placeholder).toBe("~/.account-relay/claude/claude-work");
     expect(textOf(fill())).toContain("CLAUDE_CONFIG_DIR");
     expect(add().props.disabled).toBe(true);
   });
@@ -199,7 +200,7 @@ describe("adding a folder that's signed in already", () => {
     store.state.accounts = [{ id: "claude-aaaaaaaaaaaa", label: "work", email: "work@acme.com", plan: "max" }];
     (add().props.onPress as () => void)();
     await vi.waitFor(() => expect(textOf(draw())).toContain("work (work@acme.com) · Max is ready, signed in as it was."));
-    expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "zerosub.accounts.import" }), { path: "~/.claude-config/claude-work" });
+    expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "paseo-account-relay.accounts.import" }), { path: "~/.claude-config/claude-work" });
     expect(store.refresh).toHaveBeenCalled();
   });
 

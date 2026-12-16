@@ -4,7 +4,9 @@ import * as paseoUi from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { View } from "react-native";
 import { accountPeak, accountTitle, formatCredits, formatPercent, isDisabled, paceVerdict, pillText } from "../shared/format";
-import { ACCOUNT_METADATA_KEY, AGENT_METADATA_KEY, HAND_OFF, type AccountView, type StateView } from "../shared/model";
+import { ACCOUNT_METADATA_KEY, AGENT_METADATA_KEY, FAMILY_LABEL, HAND_OFF, type AccountView, type StateView } from "../shared/model";
+import { providerVisible } from "../shared/display";
+import { translator } from "./localization";
 import { AccountPillButton } from "./account-pill-button";
 import { watchControl } from "./control-visibility";
 import { accountName, agentMenu, pillLabel, pillTitle, usageLine } from "./pills";
@@ -82,7 +84,8 @@ export const MANAGE = "manage";
 export function accountChoices(state: StateView, provider: string | null, chosen: unknown): AccountChoices | null {
   if (!state.showComposerPill || state.agentMetadata !== true || !provider) return null;
   const family = state.providers[provider];
-  if (!family) return null;
+  if (!family || !providerVisible(state.display, family)) return null;
+  const t = translator(state.display?.language);
   const accounts = state.accounts.filter((account) => account.family === family);
   if (accounts.length < 2) return null;
   const offered = accounts.filter((account) => takesAgents(state, account));
@@ -96,15 +99,15 @@ export function accountChoices(state: StateView, provider: string | null, chosen
   const picks = (account: AccountView) => !picked && pacedId === account.id;
   const options: AccountOption[] = [
     usual
-      ? { value: FOLLOW, label: usual.label, description: detail(usual, picks(usual), picked ? "Picked for the next new agent" : "Default") }
-      : { value: FOLLOW, label: "Automatic", description: pacedLabel ? `Pacing picks ${pacedLabel}` : "The account with the most room" },
+      ? { value: FOLLOW, label: usual.label, description: detail(usual, picks(usual), t(picked ? "Picked for the next new agent" : "Default")) }
+      : { value: FOLLOW, label: t("Automatic"), description: pacedLabel ? t("Pacing picks {account}", { account: pacedLabel }) : t("The account with the most room") },
   ];
   for (const account of offered) {
     if (account !== usual) options.push({ value: account.id, label: account.label, description: detail(account, picks(account)) });
   }
   // A choice that's no longer offered (the provider changed, or its account can't take agents now) reads as none.
   const value = options.some((option) => option.value === chosen) ? (chosen as string) : FOLLOW;
-  return { value, options, icon: "CircleUserRound", title: accountTitle(family) };
+  return { value, options, icon: "CircleUserRound", title: state.display?.language === "vi" ? t("{provider} account", { provider: FAMILY_LABEL[family] }) : accountTitle(family) };
 }
 
 /**
@@ -118,7 +121,8 @@ export function accountChoices(state: StateView, provider: string | null, chosen
 export function agentChoices(state: StateView, agentId: string): AccountChoices | null {
   if (!state.showComposerPill) return null;
   const route = state.agents.find((entry) => entry.agentId === agentId);
-  if (!route || route.inComposer === false) return null;
+  if (!route || route.inComposer === false || !providerVisible(state.display, route.family)) return null;
+  const t = translator(state.display?.language);
   const accounts = state.accounts.filter((account) => account.family === route.family);
   const current = accounts.find((account) => account.id === route.accountId);
   if (!current || accounts.length < 2) return null;
@@ -131,21 +135,21 @@ export function agentChoices(state: StateView, agentId: string): AccountChoices 
   // limit. Short, as a list cuts a description to one line. On this account it stands in place of
   // pacing's verdict, which the others keep; without pacing the usage comes after it.
   const options: AccountOption[] = [
-    { value: current.id, label, description: detail(current, next(current), route.selectionReason === "weekly_reset" ? WEEKLY_RESET_NOTE : undefined) },
+    { value: current.id, label, description: detail(current, next(current), route.selectionReason === "weekly_reset" ? t(WEEKLY_RESET_NOTE) : undefined) },
   ];
   // Codex threads can't change accounts in place and continue in the task's tab for the account;
   // Grok conversations stay on theirs, so the others aren't offered.
   const stays = !route.movable && !HAND_OFF[route.family];
   for (const account of accounts) {
     if (stays || account === current || !takesAgents(state, account)) continue;
-    options.push({ value: account.id, label: route.movable ? account.label : `Continue on ${account.label}`, description: detail(account, next(account)) });
+    options.push({ value: account.id, label: route.movable ? account.label : t("Continue on {account}", { account: account.label }), description: detail(account, next(account)) });
   }
   if (route.pinned && route.movable) {
     const fallback = accounts.find((account) => account.isDefault);
-    options.push({ value: FOLLOW, label: fallback ? `Follow default (${fallback.label})` : "Follow default" });
+    options.push({ value: FOLLOW, label: fallback ? t("Follow default ({account})", { account: fallback.label }) : t("Follow default") });
   }
-  options.push({ value: MANAGE, label: "Manage accounts…" });
-  return { value: current.id, options, icon: current.status === "limited" ? "CircleAlert" : "CircleUserRound", title: accountTitle(route.family) };
+  options.push({ value: MANAGE, label: t("Manage accounts…") });
+  return { value: current.id, options, icon: current.status === "limited" ? "CircleAlert" : "CircleUserRound", title: state.display?.language === "vi" ? t("{provider} account", { provider: FAMILY_LABEL[route.family] }) : accountTitle(route.family) };
 }
 
 /**
@@ -293,7 +297,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
   try {
     return { added: true, stop: host.addComposerItem({ id: "account", Component: AccountItem }) };
   } catch (error) {
-    console.warn("[ZeroSub] could not add the account control to composers", error);
+    console.warn("[Account Relay] could not add the account control to composers", error);
     return none;
   }
 }
